@@ -146,26 +146,26 @@ window.addEventListener("error", function(e){
 
 /* ---------- dasar ---------- */
 var container = document.getElementById("scene");
-var renderer = new THREE.WebGLRenderer({ antialias:true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+var renderer = new THREE.WebGLRenderer({ antialias:false, powerPreference:'low-power' });
+renderer.setPixelRatio(1); /* anti lag oppo a12 */
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.shadowMap.enabled = true;
+renderer.shadowMap.enabled = false; /* bayangan blob murah saja */
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMapping = THREE.NoToneMapping;
 renderer.toneMappingExposure = 1.12;
 container.appendChild(renderer.domElement);
 
 var scene = new THREE.Scene();
 scene.background = new THREE.Color(0x9fd3e8);
-scene.fog = new THREE.Fog(0xbfe0ee, 170, 420);
+scene.fog = new THREE.Fog(0xbfe0ee, 85, 230);
 
-var camera = new THREE.PerspectiveCamera(58, window.innerWidth/window.innerHeight, 0.1, 700);
+var camera = new THREE.PerspectiveCamera(58, window.innerWidth/window.innerHeight, 0.1, 380);
 camera.position.set(6, 6, 58);
 
 var sun = new THREE.DirectionalLight(0xfff2d8, 2.9);
 sun.position.set(80, 120, 45);
-sun.castShadow = true;
+sun.castShadow = false;
 sun.shadow.mapSize.set(1024, 1024);
 sun.shadow.camera.left = -150; sun.shadow.camera.right = 150;
 sun.shadow.camera.top = 150; sun.shadow.camera.bottom = -150;
@@ -178,9 +178,8 @@ fill.position.set(-70, 50, -60);
 scene.add(fill);
 
 /* ---------- pembantu ---------- */
-function mat(color, rough, metal){
-  return new THREE.MeshStandardMaterial({ color:color,
-    roughness:(rough===undefined?0.85:rough), metalness:(metal===undefined?0:metal) });
+function mat(color){
+  return new THREE.MeshLambertMaterial({ color:color });
 }
 var colliders = [];
 function addCollider(x, z, w, d){
@@ -200,7 +199,7 @@ function cyl(parent, rTop,rBot,h, x,y,z, material, seg){
   parent.add(m); return m;
 }
 function ball(parent, r, x,y,z, material, sx,sy,sz){
-  var m = new THREE.Mesh(new THREE.SphereGeometry(r, 18, 14), material);
+  var m = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), material);
   m.position.set(x,y,z);
   m.scale.set(sx||1, sy||1, sz||1);
   m.castShadow = true; m.receiveShadow = true;
@@ -223,7 +222,7 @@ function canvasTex(w,h,draw,rx,ry){
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.repeat.set(rx||1, ry||1);
   t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
+  t.anisotropy = 1;
   return t;
 }
 var pavingTex = canvasTex(256,256,function(g){
@@ -262,20 +261,20 @@ function signTex(text, bg, fg){
   return canvasTex(512,128,function(g){
     g.fillStyle=bg; g.fillRect(0,0,512,128);
     g.strokeStyle=fg; g.lineWidth=6; g.strokeRect(8,8,496,112);
-    g.fillStyle=fg; g.font="bold 58px sans-serif";
+    g.fillStyle=fg; g.font="bold "+Math.min(58, Math.floor(470/(text.length*0.58)))+"px sans-serif";
     g.textAlign="center"; g.textBaseline="middle";
     g.fillText(text, 256, 68);
   },1,1);
 }
 
 /* ---------- tanah, sawah, jalan ---------- */
-var ground = new THREE.Mesh(new THREE.CircleGeometry(340, 48), mat(0x7fae62, 1));
+var ground = new THREE.Mesh(new THREE.CircleGeometry(300, 28), mat(0x7fae62, 1));
 ground.rotation.x = -Math.PI/2; ground.position.y = -0.05; ground.receiveShadow = true;
 scene.add(ground);
 /* petak sawah di kejauhan */
 var fieldCols = [0x8fbf5a, 0x74a94e, 0xa9c96a, 0x86b657];
-for (var fi=0; fi<14; fi++){
-  var ang = fi/14*Math.PI*2 + 0.25, dist = 215 + (fi%3)*38;
+for (var fi=0; fi<8; fi++){
+  var ang = fi/8*Math.PI*2 + 0.25, dist = 215 + (fi%3)*38;
   var f = new THREE.Mesh(new THREE.PlaneGeometry(95, 62), mat(fieldCols[fi%4], 1));
   f.rotation.x = -Math.PI/2; f.rotation.z = ang;
   f.position.set(Math.cos(ang)*dist, -0.02, Math.sin(ang)*dist);
@@ -288,7 +287,7 @@ function road(cx, cz, w, d){
   if (vertical) t.repeat.set(1, Math.round(d/16)); else t.repeat.set(Math.round(w/16), 1);
   if (!vertical){ t.rotation = Math.PI/2; t.center.set(0.5,0.5); }
   var m = new THREE.Mesh(new THREE.PlaneGeometry(w,d),
-    new THREE.MeshStandardMaterial({ map:t, roughness:0.95 }));
+    new THREE.MeshLambertMaterial({ map:t }));
   m.rotation.x = -Math.PI/2; m.position.set(cx, 0.02, cz);
   m.receiveShadow = true; scene.add(m);
   roadRects.push({ minX:cx-w/2, maxX:cx+w/2, minZ:cz-d/2, maxZ:cz+d/2 });
@@ -312,12 +311,12 @@ road(-4, 0, 13, 122);      /* tengah, antara masjid dan alun-alun */
 var mosque = new THREE.Group(); scene.add(mosque);
 var cream = mat(0xf0e3c8, 0.9), creamDark = mat(0xdcc9a3, 0.9);
 var woodDark = mat(0x5a3d26, 0.8), whitePaint = mat(0xf7f4ec, 0.7);
-var shingle = new THREE.MeshStandardMaterial({ map:shingleTex, roughness:0.95 });
+var shingle = new THREE.MeshLambertMaterial({ map:shingleTex });
 var gold = mat(0xd9a441, 0.35, 0.8);
 
 /* halaman paving luas */
 var yard = new THREE.Mesh(new THREE.BoxGeometry(84, 0.3, 88),
-  new THREE.MeshStandardMaterial({ map:pavingTex, roughness:0.95 }));
+  new THREE.MeshLambertMaterial({ map:pavingTex }));
 yard.position.set(-56, 0.15, -6); yard.receiveShadow = true; mosque.add(yard);
 
 /* bangunan utama */
@@ -461,12 +460,12 @@ corners.forEach(function(c){
   cyl(tower, 0.16,0.16,3.4, c[0]*2.3, towerTopY+1.7, c[1]*2.3, whitePaint);
 });
 box(tower, 6.4, 0.45, 6.4, 0, towerTopY+3.6, 0, creamDark);
-var dome = new THREE.Mesh(new THREE.SphereGeometry(2.9, 24, 14, 0, Math.PI*2, 0, Math.PI/2),
+var dome = new THREE.Mesh(new THREE.SphereGeometry(2.9, 14, 9, 0, Math.PI*2, 0, Math.PI/2),
   mat(0x1f7a6d, 0.35, 0.25));
 dome.position.set(0, towerTopY+3.8, 0); dome.scale.y = 1.25;
 dome.castShadow = true; tower.add(dome);
 cyl(tower, 0.07,0.07,1.7, 0, towerTopY+8.2, 0, gold, 8);
-var crescent = new THREE.Mesh(new THREE.TorusGeometry(0.85, 0.17, 10, 28, Math.PI*1.45), gold);
+var crescent = new THREE.Mesh(new THREE.TorusGeometry(0.85, 0.17, 7, 16, Math.PI*1.45), gold);
 crescent.position.set(0, towerTopY+9.5, 0);
 crescent.rotation.z = Math.PI*0.78;
 crescent.castShadow = true; tower.add(crescent);
@@ -474,7 +473,7 @@ ball(tower, 0.24, 0.55, towerTopY+10.15, 0, gold);
 
 /* ---------- alun-alun demak ---------- */
 var alun = new THREE.Mesh(new THREE.BoxGeometry(88, 0.24, 72),
-  new THREE.MeshStandardMaterial({ map:grassTex, roughness:1 }));
+  new THREE.MeshLambertMaterial({ map:grassTex }));
 alun.position.set(54, 0.12, 0); alun.receiveShadow = true; scene.add(alun);
 /* garis tepi putih dan jalur tengah */
 var lineMat = mat(0xf2f0e6, 0.9);
@@ -482,7 +481,7 @@ box(scene, 84, 0.06, 0.7, 54, 0.27, -33, lineMat).castShadow=false;
 box(scene, 84, 0.06, 0.7, 54, 0.27,  33, lineMat).castShadow=false;
 box(scene, 0.7, 0.06, 66, 13, 0.27, 0, lineMat).castShadow=false;
 box(scene, 0.7, 0.06, 66, 95, 0.27, 0, lineMat).castShadow=false;
-var pathMat = new THREE.MeshStandardMaterial({ map:pavingTex, roughness:0.95 });
+var pathMat = new THREE.MeshLambertMaterial({ map:pavingTex });
 var alunPath = new THREE.Mesh(new THREE.BoxGeometry(84, 0.08, 5), pathMat);
 alunPath.position.set(54, 0.26, 0); alunPath.receiveShadow = true; scene.add(alunPath);
 var alunPath2 = new THREE.Mesh(new THREE.BoxGeometry(5, 0.08, 68), pathMat);
@@ -523,10 +522,9 @@ var flagTex = canvasTex(256, 160, function(g){
   g.fillStyle="#d52b2b"; g.fillRect(0,0,256,80);
   g.fillStyle="#ffffff"; g.fillRect(0,80,256,80);
 },1,1);
-var flagGeo = new THREE.PlaneGeometry(5.2, 3.1, 26, 12);
+var flagGeo = new THREE.PlaneGeometry(5.2, 3.1, 12, 6);
 var flagBase = flagGeo.attributes.position.array.slice();
-var flag = new THREE.Mesh(flagGeo, new THREE.MeshStandardMaterial({
-  map:flagTex, side:THREE.DoubleSide, roughness:0.85 }));
+var flag = new THREE.Mesh(flagGeo, new THREE.MeshBasicMaterial({ map:flagTex, side:THREE.DoubleSide }));
 flag.position.set(flagPoleX + 2.68, 17.1, flagPoleZ);
 flag.castShadow = true;
 scene.add(flag);
@@ -563,19 +561,19 @@ function tree(x, z, s, planter){
   addCollider(x, z, planter?2.7*s:1.1*s, planter?2.7*s:1.1*s);
 }
 /* pohon dalam planter di halaman masjid */
-[[-26,-34],[-26,-14],[-26,6],[-26,26],[-58,26],[-78,26],[-58,-42],[-80,-42],[-34,32],[-34,-44]]
+[[-26,-26],[-26,10],[-58,26],[-80,-42],[-34,32]]
   .forEach(function(p){ tree(p[0], p[1], 0.95+rnd()*0.3, true); });
 /* pohon tepi alun-alun dan jalan */
-for (var tx=18; tx<=92; tx+=12.3){ tree(tx, -39.5, 1+rnd()*0.35); tree(tx+5, 39.5, 1+rnd()*0.35); }
-for (var tz=-38; tz<=38; tz+=12.6){ tree(101.5, tz, 1+rnd()*0.3); }
-for (var nx=-92; nx<=96; nx+=15.5){
+for (var tx=18; tx<=92; tx+=18.5){ tree(tx, -39.5, 1+rnd()*0.35); tree(tx+5, 39.5, 1+rnd()*0.35); }
+for (var tz=-38; tz<=38; tz+=19){ tree(101.5, tz, 1+rnd()*0.3); }
+for (var nx=-92; nx<=96; nx+=23){
   if (Math.abs(nx+4) > 12) tree(nx, -63.5, 0.95+rnd()*0.3);
   if (Math.abs(nx+4) > 12) tree(nx+7, 63.5, 0.95+rnd()*0.3);
 }
 tree(-95,-34,1.2); tree(-95,14,1.1); tree(-95,32,1.25); tree(88,26,1.15); tree(88,-28,1.05);
 
 var lampGreen = mat(0x1e5c3e, 0.45, 0.5);
-var lampGlow = new THREE.MeshStandardMaterial({ color:0xffe6a8, emissive:0xffc95e, emissiveIntensity:1.5, roughness:0.4 });
+var lampGlow = new THREE.MeshBasicMaterial({ color:0xffe6a8 });
 function lamp(x, z){
   var g = new THREE.Group(); g.position.set(x,0,z); scene.add(g);
   cyl(g, 0.32, 0.45, 0.7, 0, 0.35, 0, lampGreen, 10);
@@ -588,9 +586,8 @@ function lamp(x, z){
   ball(g, 0.11, 0, 6.68, 0, gold);
   addCollider(x, z, 0.9, 0.9);
 }
-[[-20,-40],[-20,-24],[-20,14],[-20,30],[-48,32],[-74,32],[-48,-44],[-74,-44],
- [16,-30],[16,30],[54,-30],[54,30],[92,-30],[92,30],[38,-30],[72,30],
- [-12,-58],[20,-58],[60,-58],[-12,58],[20,58],[60,58],[102,-20],[102,20]]
+[[-20,-32],[-20,20],[-58,32],[-58,-44],[16,-30],[54,30],[92,-30],[38,30],
+ [0,-58],[60,-58],[0,58],[60,58]]
   .forEach(function(p){ lamp(p[0], p[1]); });
 
 /* ---------- rumah dan toko sederhana ---------- */
@@ -617,7 +614,7 @@ function building(x, z, ry, isShop, idx){
   if (isShop){
     var s = shopSigns[idx % shopSigns.length];
     var sign = new THREE.Mesh(new THREE.BoxGeometry(w*0.82, 1.25, 0.22),
-      new THREE.MeshStandardMaterial({ map:signTex(s[0], s[1], s[2]), roughness:0.7 }));
+      new THREE.MeshLambertMaterial({ map:signTex(s[0], s[1], s[2]) }));
     sign.position.set(0, h-0.35, d/2+0.35); sign.castShadow = true; g.add(sign);
     var awn = box(g, w*0.9, 0.14, 2.4, 0, 3.35, d/2+1.15, mat(roofCols[(idx+2)%roofCols.length], 0.85));
     awn.rotation.x = 0.32;
@@ -631,11 +628,11 @@ function building(x, z, ry, isShop, idx){
   addCollider(x, z, aw+0.6, ad+0.6);
 }
 var bi = 0;
-for (var bx=-92; bx<=100; bx+=15.5){
+for (var bx=-92; bx<=100; bx+=19.5){
   if (Math.abs(bx+4) > 13){ building(bx, -72, 0, bi%2===0, bi); bi++; }
   if (Math.abs(bx+4) > 13){ building(bx+6, 72, Math.PI, bi%2===1, bi); bi++; }
 }
-for (var bz=-36; bz<=40; bz+=15.5){
+for (var bz=-36; bz<=40; bz+=19.5){
   building(124, bz, -Math.PI/2, bi%2===0, bi); bi++;
   if (bz > -20) { building(-120, bz, Math.PI/2, false, bi); bi++; }
 }
@@ -661,12 +658,12 @@ gapura(-4, -63, 0);
 
 /* ---------- awan bergerak (bagian bergerak terpisah) ---------- */
 var clouds = [];
-var cloudMat = new THREE.MeshStandardMaterial({ color:0xffffff, roughness:1, transparent:true, opacity:0.92 });
-for (var ci2=0; ci2<10; ci2++){
+var cloudMat = new THREE.MeshBasicMaterial({ color:0xffffff, transparent:true, opacity:0.9 });
+for (var ci2=0; ci2<6; ci2++){
   var cg = new THREE.Group();
   var n = 3 + Math.floor(rnd()*3);
   for (var cj=0; cj<n; cj++){
-    var cm = new THREE.Mesh(new THREE.SphereGeometry(3.2+rnd()*3.4, 14, 10), cloudMat);
+    var cm = new THREE.Mesh(new THREE.SphereGeometry(3.2+rnd()*3.4, 9, 7), cloudMat);
     cm.position.set(cj*4.2 - n*2, rnd()*1.4, rnd()*3-1.5);
     cm.scale.y = 0.45;
     cg.add(cm);
@@ -677,7 +674,7 @@ for (var ci2=0; ci2<10; ci2++){
 }
 /* burung kecil terbang melingkar */
 var birds = [];
-for (var bd=0; bd<5; bd++){
+for (var bd=0; bd<3; bd++){
   var bg = new THREE.Group();
   var bm2 = mat(0x33404d, 0.8);
   var wl = box(bg, 1.5, 0.07, 0.42, -0.78, 0, 0, bm2); wl.castShadow=false;
@@ -690,8 +687,8 @@ for (var bd=0; bd<5; bd++){
 /* ---------- cincin tujuan kunjungan ---------- */
 function checkpoint(id, x, z, label){
   var g = new THREE.Group(); g.position.set(x, 2.3, z); scene.add(g);
-  var ring = new THREE.Mesh(new THREE.TorusGeometry(2.1, 0.17, 12, 40),
-    new THREE.MeshStandardMaterial({ color:0xffd75e, emissive:0xcc8f12, emissiveIntensity:0.85, roughness:0.35 }));
+  var ring = new THREE.Mesh(new THREE.TorusGeometry(2.1, 0.17, 8, 24),
+    new THREE.MeshBasicMaterial({ color:0xffd75e }));
   ring.castShadow = true; g.add(ring);
   var beamGlow = new THREE.Mesh(new THREE.CylinderGeometry(0.55,0.85,15,14,1,true),
     new THREE.MeshBasicMaterial({ color:0xffd75e, transparent:true, opacity:0.16,
@@ -718,16 +715,18 @@ var seatMat = mat(0x2c2320, 0.85);
 
 function makeWheel(radius, width){
   var spin = new THREE.Group();
-  var tire = new THREE.Mesh(new THREE.TorusGeometry(radius - width*0.42, width*0.5, 12, 30), tireMat);
+  var tire = new THREE.Mesh(new THREE.TorusGeometry(radius - width*0.42, width*0.5, 8, 18), tireMat);
   tire.rotation.y = Math.PI/2; tire.castShadow = true; spin.add(tire);
-  var rim = new THREE.Mesh(new THREE.TorusGeometry(radius*0.62, 0.055, 8, 26), chrome);
+  var rim = new THREE.Mesh(new THREE.TorusGeometry(radius*0.62, 0.055, 6, 16), chrome);
   rim.rotation.y = Math.PI/2; rim.castShadow = true; spin.add(rim);
   var hub = cyl(spin, 0.13, 0.13, width*1.15, 0,0,0, chrome, 12);
   hub.rotation.z = Math.PI/2;
-  for (var i=0;i<6;i++){
-    var spoke = box(spin, 0.05, radius*1.22, 0.09, 0,0,0, chrome);
-    spoke.rotation.x = i * Math.PI/3;
+  for (var i=0;i<5;i++){ /* velg palang lima khas matic */
+    var spoke = box(spin, 0.09, radius*1.25, 0.16, 0,0,0, mat(0x2b2f34));
+    spoke.rotation.x = i * Math.PI/5;
   }
+  var disc = cyl(spin, radius*0.42, radius*0.42, 0.05, width*0.45,0,0, chrome, 14);
+  disc.rotation.z = Math.PI/2; /* cakram rem */
   /* penanda warna di ban biar putarannya kelihatan jelas */
   box(spin, width*0.9, 0.16, 0.3, 0, radius-0.08, 0, mat(0xffd75e,0.6));
   return spin;
@@ -762,7 +761,7 @@ handle.rotation.z = Math.PI/2;
 });
 /* lampu depan menyala */
 var headlamp = ball(steerDepan, 0.19, 0, 1.08, 0.18,
-  new THREE.MeshStandardMaterial({ color:0xfff3c4, emissive:0xffd98a, emissiveIntensity:1.6, roughness:0.3 }));
+  new THREE.MeshBasicMaterial({ color:0xfff3c4 }));
 headlamp.scale.set(1,1,0.75);
 cyl(steerDepan, 0.21, 0.17, 0.2, 0, 1.08, 0.32, paintDark, 14).rotation.x = Math.PI/2;
 
@@ -773,14 +772,29 @@ beam(lean, 0, 1.18, 0.28, 0, 0.55, 0.98, 0.07, paintDark);
   beam(lean, off, 0.52, 0.2, off, WHEEL_R, 0.98, 0.05, steelDark);
   beam(lean, off, 1.05, 0.72, off, 0.55, 0.95, 0.045, chrome);
 });
-var tank = ball(lean, 0.42, 0, 1.22, -0.18, paintRed, 0.78, 0.66, 1.55);
-box(lean, 0.52, 0.42, 0.85, 0, 0.58, 0.12, mat(0x3a4046,0.4,0.7));       /* mesin */
-var seat = box(lean, 0.46, 0.17, 1.05, 0, 1.18, 0.62, seatMat);
-seat.rotation.x = -0.06;
-var tail = box(lean, 0.4, 0.26, 0.55, 0, 1.12, 1.22, paintRed);
-tail.rotation.x = 0.18;
+/* bodi matic indonesia: fairing tajam, dek rata, jok panjang */
+var legShield = box(lean, 0.62, 1.15, 0.3, 0, 1.02, -0.62, paintRed);
+legShield.rotation.x = -0.34;
+var noseFairing = box(lean, 0.56, 0.5, 0.72, 0, 1.34, -0.78, paintRed);
+noseFairing.rotation.x = 0.5;
+box(lean, 0.5, 0.1, 0.34, 0, 1.52, -0.92, mat(0x14181c)); /* visor kecil */
+box(lean, 0.44, 0.09, 0.06, 0, 1.3, -1.12, new THREE.MeshBasicMaterial({color:0xeaf6ff})); /* lampu led */
+box(lean, 0.58, 0.12, 0.95, 0, 0.52, -0.08, paintDark); /* dek kaki rata */
+box(lean, 0.5, 0.34, 0.7, 0, 0.78, -0.42, paintRed);    /* konsol tengah */
+[-0.3,0.3].forEach(function(off){
+  var side = box(lean, 0.14, 0.52, 1.25, off, 0.92, 0.62, paintRed);
+  side.rotation.x = 0.1;
+  box(lean, 0.05, 0.12, 0.9, off*1.18, 1.02, 0.55, mat(0xf2f2f2)); /* strip bodi */
+});
+box(lean, 0.52, 0.42, 0.85, 0, 0.58, 0.12, mat(0x3a4046)); /* mesin + cvt */
+box(lean, 0.2, 0.3, 0.95, -0.32, 0.48, 0.55, mat(0x22262b)); /* cover cvt */
+var seat = box(lean, 0.5, 0.18, 1.35, 0, 1.24, 0.58, seatMat); /* jok hitam panjang */
+seat.rotation.x = -0.05;
+var tail = box(lean, 0.44, 0.3, 0.6, 0, 1.14, 1.24, paintRed);
+tail.rotation.x = 0.16;
+box(lean, 0.4, 0.08, 0.34, 0, 1.34, 1.32, paintDark); /* behel belakang */
 box(lean, 0.3, 0.14, 0.08, 0, 1.08, 1.52,
-  new THREE.MeshStandardMaterial({ color:0xff4444, emissive:0xcc1111, emissiveIntensity:1.2 }));
+  new THREE.MeshBasicMaterial({ color:0xff4444 }));
 var exhaust = cyl(lean, 0.1, 0.13, 1.25, 0.34, 0.42, 0.72, chrome, 12);
 exhaust.rotation.x = Math.PI/2 - 0.1;
 var fenderB = new THREE.Mesh(new THREE.TorusGeometry(0.54, 0.09, 8, 18, Math.PI*0.8), paintRed);
@@ -811,6 +825,227 @@ var blob = new THREE.Mesh(new THREE.CircleGeometry(1.5, 24),
   new THREE.MeshBasicMaterial({ color:0x000000, transparent:true, opacity:0.18, depthWrite:false }));
 blob.rotation.x = -Math.PI/2; blob.position.y = 0.045; blob.scale.set(0.62, 1.25, 1);
 bike.add(blob);
+
+
+/* ---------- simpang enam demak + kantor bupati ---------- */
+(function(){
+  var g = new THREE.Group(); g.position.set(20, 0, 43); scene.add(g);
+  box(g, 30, 1.6, 1.2, 0, 0.8, 0, mat(0x8a7a68)); /* tembok batu rendah */
+  box(g, 30, 0.4, 1.6, 0, 1.8, 0, mat(0x6e6052));
+  var words = [["simpang","#ffffff"],["enam","#d52b2b"],["demak","#ffffff"]];
+  words.forEach(function(wd, i){
+    var sign = new THREE.Mesh(new THREE.BoxGeometry(9.4, 2.6, 0.5),
+      new THREE.MeshLambertMaterial({ map:signTex(wd[0], "#20262b", wd[1]) }));
+    sign.position.set(-10 + i*10, 3.4, 0); g.add(sign);
+  });
+  addCollider(20, 43, 31, 2);
+  /* kantor bupati di utara alun-alun */
+  var k = new THREE.Group(); k.position.set(38, 0, -73); scene.add(k);
+  box(k, 34, 7, 12, 0, 3.5, 0, whitePaint);
+  var kr = new THREE.Mesh(new THREE.ConeGeometry(1,1,4,1), mat(0x7c4a34));
+  kr.rotation.y = Math.PI/4; kr.scale.set(26, 4.5, 11); kr.position.y = 9.2; k.add(kr);
+  for (var i=-4;i<=4;i++) cyl(k, 0.32,0.36,6.4, i*3.6, 3.2, 6.6, whitePaint, 8);
+  box(k, 34, 0.6, 2.2, 0, 6.7, 6.6, creamDark);
+  var ks = new THREE.Mesh(new THREE.BoxGeometry(18, 1.7, 0.3),
+    new THREE.MeshLambertMaterial({ map:signTex("kantor bupati demak", "#1e5c3e", "#ffffff") }));
+  ks.position.set(0, 5.6, 6.15); k.add(ks);
+  box(k, 3, 4.2, 0.3, 0, 2.1, 6.1, doorMat);
+  addCollider(38, -73, 35, 14);
+})();
+
+/* ---------- warga berjalan ---------- */
+var people = [];
+function makePerson(x, z, route, speed, phase){
+  var g = new THREE.Group(); scene.add(g);
+  var shirtCols=[0xd94f4f,0x3d7ab8,0x3fae6a,0xe8b93e,0x8a5fc0,0xe8e2d4,0x2e8a8a];
+  var shirt = mat(shirtCols[Math.floor(rnd()*shirtCols.length)]);
+  var pantsM = mat([0x2e3440,0x5a4632,0x3d4a5a][Math.floor(rnd()*3)]);
+  var skinM = mat(0xc98d64);
+  box(g, 0.52, 0.78, 0.3, 0, 1.18, 0, shirt);
+  ball(g, 0.24, 0, 1.82, 0, skinM);
+  var style = rnd();
+  if (style < 0.38){ cyl(g, 0.25,0.26,0.2, 0, 2.02, 0, mat(0x191c1f), 10); } /* peci */
+  else if (style < 0.72){ /* hijab warna-warni */
+    var hj = mat(shirtCols[Math.floor(rnd()*shirtCols.length)]);
+    ball(g, 0.3, 0, 1.86, 0.03, hj, 1, 1.15, 1);
+    box(g, 0.56, 0.5, 0.42, 0, 1.42, 0.02, hj);
+  }
+  function limb(px, py, len, material, thick){
+    var pivot = new THREE.Group(); pivot.position.set(px, py, 0); g.add(pivot);
+    box(pivot, thick, len, thick, 0, -len/2, 0, material);
+    return pivot;
+  }
+  var armL = limb(-0.34, 1.5, 0.68, shirt, 0.15), armR = limb(0.34, 1.5, 0.68, shirt, 0.15);
+  var legL = limb(-0.15, 0.82, 0.8, pantsM, 0.19), legR = limb(0.15, 0.82, 0.8, pantsM, 0.19);
+  var blobP = new THREE.Mesh(new THREE.CircleGeometry(0.55, 12),
+    new THREE.MeshBasicMaterial({ color:0x000000, transparent:true, opacity:0.16, depthWrite:false }));
+  blobP.rotation.x = -Math.PI/2; blobP.position.y = 0.04; g.add(blobP);
+  people.push({ g:g, route:route, s:phase, speed:speed, armL:armL, armR:armR, legL:legL, legR:legR, ph:rnd()*6 });
+}
+function rectRoute(cx, cz, hw, hd){
+  return { cx:cx, cz:cz, hw:hw, hd:hd, per:4*(hw+hd) };
+}
+function routePoint(r, s){
+  s = ((s % r.per) + r.per) % r.per;
+  var w = r.hw*2, d = r.hd*2;
+  if (s < w) return { x:r.cx-r.hw+s, z:r.cz-r.hd, h:Math.atan2(-1,0) };
+  s -= w;
+  if (s < d) return { x:r.cx+r.hw, z:r.cz-r.hd+s, h:Math.atan2(0,-1) };
+  s -= d;
+  if (s < w) return { x:r.cx+r.hw-s, z:r.cz+r.hd, h:Math.atan2(1,0) };
+  s -= w;
+  return { x:r.cx-r.hw, z:r.cz+r.hd-s, h:Math.atan2(0,1) };
+}
+var alunRoute = rectRoute(54, 0, 38, 30);
+var yardRoute = rectRoute(-56, -6, 34, 36);
+for (var pi=0; pi<10; pi++)
+  makePerson(0,0, alunRoute, 1.1+rnd()*0.7, rnd()*alunRoute.per);
+for (var pj=0; pj<6; pj++)
+  makePerson(0,0, yardRoute, 1+rnd()*0.6, rnd()*yardRoute.per);
+
+/* ---------- kendaraan lalu lalang ---------- */
+var traffic = [];
+function blobShadow(g, sx, sz){
+  var b = new THREE.Mesh(new THREE.CircleGeometry(1, 14),
+    new THREE.MeshBasicMaterial({ color:0x000000, transparent:true, opacity:0.18, depthWrite:false }));
+  b.rotation.x = -Math.PI/2; b.position.y = 0.04; b.scale.set(sx, sz, 1); g.add(b);
+}
+function trafficWheel(g, x, y, z, r, w){
+  var spin = makeWheel(r, w); spin.position.set(x,y,z); g.add(spin); return spin;
+}
+function makeTrafficMatic(color){
+  var g = new THREE.Group(); scene.add(g);
+  var paint = mat(color);
+  var wF = trafficWheel(g, 0, 0.4, -0.95, 0.4, 0.22);
+  var wB = trafficWheel(g, 0, 0.4, 0.92, 0.4, 0.28);
+  var shield = box(g, 0.58, 1.05, 0.28, 0, 0.98, -0.58, paint); shield.rotation.x = -0.34;
+  box(g, 0.54, 0.12, 0.9, 0, 0.5, -0.05, paintDark);
+  [-0.28,0.28].forEach(function(off){ box(g, 0.13, 0.5, 1.2, off, 0.9, 0.58, paint); });
+  box(g, 0.48, 0.17, 1.3, 0, 1.2, 0.55, seatMat);
+  box(g, 0.42, 0.08, 0.06, 0, 1.28, -1.02, new THREE.MeshBasicMaterial({color:0xeaf6ff}));
+  var bar = cyl(g, 0.04,0.04,1.05, 0, 1.62, -0.42, chrome, 8); bar.rotation.z = Math.PI/2;
+  [-0.52,0.52].forEach(function(off){
+    beam(g, off*0.8, 1.64, -0.42, off*0.95, 1.95, -0.48, 0.028, chrome);
+    box(g, 0.28, 0.19, 0.05, off*0.98, 2.02, -0.48, paintDark);
+  });
+  var exh = cyl(g, 0.09,0.12,1.1, 0.32, 0.42, 0.68, chrome, 10); exh.rotation.x = Math.PI/2;
+  /* pengendara + helm */
+  box(g, 0.5, 0.75, 0.32, 0, 1.78, 0.3, mat([0x3d7ab8,0xd94f4f,0x333a42,0x3fae6a][Math.floor(rnd()*4)]));
+  ball(g, 0.31, 0, 2.42, 0.18, mat([0xf2b51e,0xe8e8e8,0x22262b,0xb3232a][Math.floor(rnd()*4)]));
+  [-0.3,0.3].forEach(function(off){
+    beam(g, off, 2.0, 0.18, off*1.6, 1.66, -0.4, 0.1, mat(0x333a42));
+    beam(g, off*0.7, 1.3, 0.5, off*1.05, 0.55, 0.15, 0.14, mat(0x2e3440));
+  });
+  blobShadow(g, 0.65, 1.5);
+  return { g:g, wheels:[wF,wB], r:0.4 };
+}
+function makeCar(color){
+  var g = new THREE.Group(); scene.add(g);
+  var paint = mat(color), wheels = [];
+  [[-0.85,-1.45],[0.85,-1.45],[-0.85,1.45],[0.85,1.45]].forEach(function(p){
+    wheels.push(trafficWheel(g, p[0], 0.42, p[1], 0.42, 0.3));
+  });
+  box(g, 1.9, 0.62, 4.4, 0, 0.78, 0, paint);
+  box(g, 1.72, 0.62, 2.3, 0, 1.38, 0.1, glassMat);
+  box(g, 1.8, 0.12, 2.45, 0, 1.74, 0.1, paint);
+  box(g, 1.94, 0.34, 0.3, 0, 0.52, -2.22, paintDark);
+  box(g, 1.94, 0.34, 0.3, 0, 0.52, 2.22, paintDark);
+  [-0.62,0.62].forEach(function(off){
+    box(g, 0.42, 0.18, 0.07, off, 0.88, -2.21, new THREE.MeshBasicMaterial({color:0xfff3c4}));
+    box(g, 0.42, 0.16, 0.07, off, 0.9, 2.21, new THREE.MeshBasicMaterial({color:0xff4444}));
+    box(g, 0.3, 0.16, 0.1, off*1.62, 1.32, -0.95, paintDark);
+  });
+  blobShadow(g, 1.25, 2.6);
+  return { g:g, wheels:wheels, r:0.42 };
+}
+function makeBecak(){
+  var g = new THREE.Group(); scene.add(g);
+  var brown = mat(0x7a4a26), wheels = [];
+  wheels.push(trafficWheel(g, -0.85, 0.45, -0.7, 0.45, 0.14));
+  wheels.push(trafficWheel(g,  0.85, 0.45, -0.7, 0.45, 0.14));
+  wheels.push(trafficWheel(g, 0, 0.45, 1.15, 0.45, 0.16));
+  box(g, 1.7, 0.5, 1.1, 0, 0.78, -0.7, brown);           /* bak penumpang depan */
+  box(g, 1.5, 0.55, 0.24, 0, 1.15, -0.22, mat(0x9c2b2b));
+  var canopy = ball(g, 1.05, 0, 1.55, -0.72, mat(0xb3232a), 0.92, 0.62, 0.72); /* kanopi merah */
+  box(g, 0.5, 0.7, 0.34, 0, 1.5, 0.95, mat(0x3d7ab8));   /* pengemudi belakang */
+  ball(g, 0.24, 0, 2.08, 0.95, mat(0xc98d64));
+  cyl(g, 0.26,0.28,0.16, 0, 2.28, 0.95, mat(0xe8d8a8), 10); /* caping */
+  box(g, 0.46, 0.62, 0.3, -0.35, 1.15, -0.75, mat(0xe8b93e)); /* penumpang */
+  ball(g, 0.22, -0.35, 1.68, -0.75, mat(0xc98d64));
+  blobShadow(g, 1.1, 1.6);
+  return { g:g, wheels:wheels, r:0.45 };
+}
+function makeAndong(){
+  var g = new THREE.Group(); scene.add(g);
+  var brown = mat(0x6e4a2a), wheels = [];
+  wheels.push(trafficWheel(g, -0.95, 0.62, 0.7, 0.62, 0.16));
+  wheels.push(trafficWheel(g,  0.95, 0.62, 0.7, 0.62, 0.16));
+  box(g, 1.8, 0.65, 2.1, 0, 1.15, 0.7, brown);
+  box(g, 1.9, 0.14, 2.3, 0, 2.15, 0.7, mat(0x3e7d37));
+  [-0.85,0.85].forEach(function(off){
+    cyl(g, 0.06,0.06,0.8, off, 1.75, -0.3, brown, 8);
+    cyl(g, 0.06,0.06,0.8, off, 1.75, 1.7, brown, 8);
+    beam(g, off*0.7, 1.0, -0.3, off*0.45, 1.05, -2.2, 0.05, brown);
+  });
+  box(g, 0.48, 0.68, 0.32, 0, 1.72, -0.15, mat(0x8a5a14)); /* kusir */
+  ball(g, 0.23, 0, 2.3, -0.15, mat(0xc98d64));
+  /* kuda */
+  var horse = mat(0x8a6242);
+  var body = ball(g, 0.62, 0, 1.35, -2.9, horse, 0.72, 0.85, 1.9);
+  var neck = box(g, 0.42, 0.95, 0.5, 0, 1.85, -4.05, horse); neck.rotation.x = 0.6;
+  var head = box(g, 0.36, 0.42, 0.95, 0, 2.25, -4.55, horse); head.rotation.x = 0.35;
+  box(g, 0.16, 0.7, 0.5, 0, 2.0, -3.85, mat(0x3a2a1c)); /* surai */
+  var horseLegs = [];
+  [[-0.3,-3.7],[0.3,-3.7],[-0.3,-2.15],[0.3,-2.15]].forEach(function(p){
+    var pivot = new THREE.Group(); pivot.position.set(p[0], 1.05, p[1]); g.add(pivot);
+    box(pivot, 0.17, 1.05, 0.2, 0, -0.52, 0, horse);
+    horseLegs.push(pivot);
+  });
+  var tailH = box(g, 0.14, 0.85, 0.2, 0, 1.35, -1.72, mat(0x3a2a1c)); tailH.rotation.x = -0.4;
+  blobShadow(g, 1.2, 3.4);
+  return { g:g, wheels:wheels, r:0.62, horseLegs:horseLegs };
+}
+var roadRouteCW  = rectRoute(3, 0, 104, 51);
+var roadRouteCCW = rectRoute(3, 0, 110, 57);
+function addTraffic(vehicle, route, speed, s, reverse){
+  vehicle.route = route; vehicle.speed = speed; vehicle.s = s;
+  vehicle.reverse = !!reverse; vehicle.spin = 0;
+  traffic.push(vehicle);
+}
+var maticCols = [0xb3232a,0x22262b,0x2a5fb8,0xe8e8e8,0x3fae6a,0xe8b93e];
+for (var ti=0; ti<5; ti++)
+  addTraffic(makeTrafficMatic(maticCols[ti]), roadRouteCW, 9+rnd()*4, ti*130+rnd()*40, false);
+for (var tj=0; tj<4; tj++)
+  addTraffic(makeTrafficMatic(maticCols[(tj+3)%6]), roadRouteCCW, 9+rnd()*4, tj*160+60, true);
+addTraffic(makeCar(0xc0c6cc), roadRouteCW, 10, 260, false);
+addTraffic(makeCar(0x2a3a5a), roadRouteCCW, 10, 420, true);
+addTraffic(makeCar(0x8a2b2b), roadRouteCW, 9, 520, false);
+addTraffic(makeBecak(), roadRouteCW, 3.2, 90, false);
+addTraffic(makeBecak(), roadRouteCCW, 3.2, 330, true);
+addTraffic(makeAndong(), roadRouteCW, 3.8, 400, false);
+
+function updateLife(dt){
+  people.forEach(function(p){
+    p.s += p.speed * dt;
+    var pt = routePoint(p.route, p.s);
+    p.g.position.set(pt.x, Math.abs(Math.sin(elapsed*7+p.ph))*0.05, pt.z);
+    p.g.rotation.y = pt.h;
+    var swing = Math.sin(elapsed*7 + p.ph) * 0.55;
+    p.legL.rotation.x = swing; p.legR.rotation.x = -swing;
+    p.armL.rotation.x = -swing*0.8; p.armR.rotation.x = swing*0.8;
+  });
+  traffic.forEach(function(v){
+    v.s += v.speed * dt * (v.reverse ? -1 : 1);
+    var pt = routePoint(v.route, v.s);
+    v.g.position.set(pt.x, 0.05, pt.z);
+    v.g.rotation.y = v.reverse ? pt.h + Math.PI : pt.h;
+    v.spin += (v.speed / v.r) * dt;
+    v.wheels.forEach(function(w){ w.rotation.x = -v.spin; });
+    if (v.horseLegs) v.horseLegs.forEach(function(leg, i){
+      leg.rotation.x = Math.sin(elapsed*6 + (i%2)*Math.PI) * 0.5;
+    });
+  });
+}
 
 /* ---------- keadaan permainan ---------- */
 var START = { x:-4, z:40, heading:0 };
@@ -1126,8 +1361,8 @@ function animate(){
       pos.setY(i, by + Math.sin(bx*1.2 - elapsed*5.1) * 0.09 * t);
     }
     pos.needsUpdate = true;
-    flagGeo.computeVertexNormals();
 
+    updateLife(dt);
     clouds.forEach(function(c){
       c.g.position.x += c.speed * dt;
       if (c.g.position.x > 240) c.g.position.x = -240;
@@ -1168,7 +1403,7 @@ function animate(){
     speedEl.textContent = String(Math.round(Math.abs(player.speed) * 3.6));
     updateZone();
     updateLabels();
-    if (++mapTick % 3 === 0) drawMinimap();
+    if (++mapTick % 6 === 0) drawMinimap();
     renderer.render(scene, camera);
   } catch (err) {
     var el = document.getElementById("err");
