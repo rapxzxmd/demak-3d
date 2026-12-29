@@ -60,48 +60,125 @@ function box(w,h,d,c,x,y,z,parent){const m=new THREE.Mesh(new THREE.BoxGeometry(
 function cyl(rt,rb,h,c,x,y,z,parent,seg){const m=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,seg||8),M.lam(c));m.position.set(x||0,y||0,z||0);(parent||scene).add(m);return m;}
 function blob(parent,r){const m=new THREE.Mesh(new THREE.CircleGeometry(r,14),new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.22,depthWrite:false}));m.rotation.x=-Math.PI/2;m.position.y=.06;parent.add(m);return m;}
 const hash=n=>{const s=Math.sin(n*127.1)*43758.5453;return s-Math.floor(s);};
+/* ---------- tekstur prosedural canvas (kecil, ringan di hp) ---------- */
+function makeTex(size,draw,rx,ry){const cv=document.createElement("canvas");cv.width=cv.height=size;
+ draw(cv.getContext("2d"),size);const t=new THREE.CanvasTexture(cv);
+ t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx||1,ry||1);
+ t.anisotropy=2;return t;}
+function rng(seed){let a=seed>>>0;return()=>{a=(a*1664525+1013904223)>>>0;return a/4294967296;};}
+function speckle(cx,size,n,cols,rMin,rMax,seed){const R=rng(seed);
+ for(let i=0;i<n;i++){cx.fillStyle=cols[Math.floor(R()*cols.length)];
+  const r=rMin+R()*(rMax-rMin);cx.fillRect(R()*size,R()*size,r,r);}}
+const texAsphalt=makeTex(256,(cx,S)=>{cx.fillStyle="#3d4046";cx.fillRect(0,0,S,S);
+ speckle(cx,S,2600,["#33363c","#484c53","#555a61","#2e3138","#62676e"],1,3,11);
+ cx.strokeStyle="rgba(20,21,25,.55)";cx.lineWidth=1.4;const R=rng(7);
+ for(let i=0;i<9;i++){cx.beginPath();let x=R()*S,y=R()*S;cx.moveTo(x,y);
+  for(let j=0;j<5;j++){x+=(R()-.5)*70;y+=(R()-.5)*70;cx.lineTo(x,y);}cx.stroke();}
+ cx.fillStyle="rgba(90,84,70,.16)";for(let i=0;i<7;i++)cx.fillRect(R()*S,R()*S,30+R()*60,14+R()*30);});
+const texPaving=makeTex(128,(cx,S)=>{cx.fillStyle="#9b968b";cx.fillRect(0,0,S,S);
+ speckle(cx,S,700,["#8d887d","#aaa499","#7f7a6f"],1,3,21);
+ cx.strokeStyle="rgba(70,66,58,.8)";cx.lineWidth=2;
+ for(let i=0;i<=4;i++){cx.beginPath();cx.moveTo(i*32,0);cx.lineTo(i*32,S);cx.stroke();
+  cx.beginPath();cx.moveTo(0,i*32);cx.lineTo(S,i*32);cx.stroke();}});
+const texWall=makeTex(256,(cx,S)=>{cx.fillStyle="#f4efe2";cx.fillRect(0,0,S,S);
+ speckle(cx,S,900,["#e9e1cd","#fbf7ec","#ded2b8"],1,4,31);
+ cx.strokeStyle="rgba(150,130,100,.18)";cx.lineWidth=1;
+ for(let y=16;y<S;y+=16){cx.beginPath();cx.moveTo(0,y);cx.lineTo(S,y);cx.stroke();}
+ for(const fy of[34,150])for(let i=0;i<3;i++){const x=26+i*78;
+  cx.fillStyle="#5a4632";cx.fillRect(x-3,fy-3,46,62);
+  cx.fillStyle="#33424e";cx.fillRect(x,fy,40,56);
+  cx.fillStyle="rgba(190,220,235,.75)";cx.fillRect(x+4,fy+4,14,24);cx.fillRect(x+22,fy+4,14,24);
+  cx.fillStyle="#5a4632";cx.fillRect(x+18,fy,4,56);}
+ cx.fillStyle="#6e4a2c";cx.fillRect(108,196,40,60);
+ cx.fillStyle="#54381f";cx.fillRect(112,200,14,52);cx.fillRect(130,200,14,52);
+ cx.fillStyle="rgba(90,70,50,.35)";cx.fillRect(0,246,S,10);});
+const texRoof=makeTex(128,(cx,S)=>{cx.fillStyle="#a85838";cx.fillRect(0,0,S,S);
+ const R=rng(41);
+ for(let y=0;y<S;y+=16)for(let x=0;x<S;x+=16){
+  cx.fillStyle=["#b2623e","#9c4f30","#aa5a36","#8f482c"][Math.floor(R()*4)];
+  cx.beginPath();cx.arc(x+8,y+16,8,Math.PI,0);cx.fill();
+  cx.strokeStyle="rgba(70,34,20,.65)";cx.lineWidth=1.6;cx.stroke();}
+ speckle(cx,S,260,["rgba(60,40,26,.35)","rgba(210,150,110,.3)"],1,3,43);});
+const texGrass=makeTex(256,(cx,S)=>{cx.fillStyle="#6f9e4a";cx.fillRect(0,0,S,S);
+ speckle(cx,S,3200,["#5d8c3e","#7fb054","#8fbc62","#6b9448","#a4b96a"],1,4,51);
+ speckle(cx,S,260,["#8a7a4e","#77683f"],2,7,53);},1,1);
+const texSawah=makeTex(256,(cx,S)=>{const R=rng(61);
+ const cols=["#7fb054","#93c05e","#6da34a","#a8c46a","#86b95c"];
+ for(let y=0;y<4;y++)for(let x=0;x<4;x++){cx.fillStyle=cols[Math.floor(R()*cols.length)];
+  cx.fillRect(x*64,y*64,64,64);}
+ speckle(cx,S,1800,["rgba(70,120,50,.5)","rgba(190,220,140,.45)"],1,3,63);
+ cx.strokeStyle="#5d7a3c";cx.lineWidth=5;
+ for(let i=0;i<=4;i++){cx.beginPath();cx.moveTo(i*64,0);cx.lineTo(i*64,S);cx.stroke();
+  cx.beginPath();cx.moveTo(0,i*64);cx.lineTo(S,i*64);cx.stroke();}});
+const texWater=makeTex(128,(cx,S)=>{cx.fillStyle="#3f7fae";cx.fillRect(0,0,S,S);
+ const R=rng(71);cx.lineWidth=2;
+ for(let i=0;i<46;i++){cx.strokeStyle=i%3?"rgba(170,215,240,.5)":"rgba(230,248,255,.65)";
+  const y=R()*S,x=R()*S,l=14+R()*38;cx.beginPath();cx.moveTo(x,y);
+  cx.quadraticCurveTo(x+l/2,y-3+R()*6,x+l,y);cx.stroke();}
+ speckle(cx,S,220,["#356f9c","#4d90bc"],2,6,73);});
+const texLeaf=makeTex(128,(cx,S)=>{cx.fillStyle="#3f7d34";cx.fillRect(0,0,S,S);
+ speckle(cx,S,1500,["#356e2c","#4c8f3e","#5da34c","#2f6128"],2,6,81);});
+const matAsphalt=new THREE.MeshLambertMaterial({map:texAsphalt,vertexColors:true});
+const matPaving=new THREE.MeshLambertMaterial({map:texPaving});
+const matMark=new THREE.MeshBasicMaterial({color:0xf3e9c8});
+const matBank=new THREE.MeshLambertMaterial({color:0x8a7a52});
+const matWater=new THREE.MeshLambertMaterial({map:texWater});
+
 
 /* tanah dasar sawah */
-const ground=new THREE.Mesh(new THREE.PlaneGeometry(70000,70000),M.lam(0x7cab52));
-ground.rotation.x=-Math.PI/2;ground.position.y=-.15;scene.add(ground);
+texGrass.repeat.set(3200,3200);
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(70000,70000),new THREE.MeshLambertMaterial({map:texGrass}));
+ground.rotation.x=-Math.PI/2;ground.position.y=-.22;scene.add(ground);
 
 /* ---------- chunk dari data osm asli ---------- */
 const CH=1200, chunks=new Map();
 function chunkAt(x,z){const k=Math.floor(x/CH)+","+Math.floor(z/CH);
  if(!chunks.has(k)){const g=new THREE.Group();g.userData.cx=(Math.floor(x/CH)+.5)*CH;g.userData.cz=(Math.floor(z/CH)+.5)*CH;scene.add(g);chunks.set(k,g);}
  return chunks.get(k);}
-/* jalan: pita aspal + marka tengah putus-putus */
+/* jalan: bahu paving + aspal bertekstur + marka, sungai bertanggul */
 const roadGeo=new Map();
 function rg(x,z){const k=Math.floor(x/CH)+","+Math.floor(z/CH);
- if(!roadGeo.has(k))roadGeo.set(k,{p:[],c:[]});return roadGeo.get(k);}
-function quad(g,ax,az,bx,bz,cx,cz,dx,dz,y,col){
- const r=((col>>16)&255)/255,gr=((col>>8)&255)/255,b=(col&255)/255;
- const v=[[ax,az],[bx,bz],[cx,cz],[ax,az],[cx,cz],[dx,dz]];
- for(const q of v){g.p.push(q[0],y,q[1]);g.c.push(r,gr,b);}}
+ if(!roadGeo.has(k))roadGeo.set(k,{p:[],c:[],u:[],mp:[],pp:[],pu:[],wp:[],wu:[],bp:[]});return roadGeo.get(k);}
+function quadUV(pa,ua,ax,az,bx,bz,cx,cz,dx,dz,y,u0,v0,u1,v1){
+ const v=[[ax,az,u0,v0],[bx,bz,u1,v0],[cx,cz,u1,v1],[ax,az,u0,v0],[cx,cz,u1,v1],[dx,dz,u0,v1]];
+ for(const q of v){pa.push(q[0],y,q[1]);if(ua)ua.push(q[2],q[3]);}}
 for(const [w,pts] of DATA.roads){
  for(let i=0;i<pts.length-1;i++){
   const [ax,az]=pts[i],[bx,bz]=pts[i+1];
   let dx=bx-ax,dz=bz-az;const len=Math.hypot(dx,dz);if(len<1)continue;dx/=len;dz/=len;
-  const nx=-dz*w/2,nz=dx*w/2,g=rg((ax+bx)/2,(az+bz)/2);
-  quad(g,ax+nx,az+nz,bx+nx,bz+nz,bx-nx,bz-nz,ax-nx,az-nz,.05,w>=12?0x3c4046:0x484c52);
+  const nx=-dz,nz=dx,g=rg((ax+bx)/2,(az+bz)/2);
+  const pw=w/2+1.6;
+  quadUV(g.pp,g.pu,ax+nx*pw,az+nz*pw,bx+nx*pw,bz+nz*pw,bx-nx*pw,bz-nz*pw,ax-nx*pw,az-nz*pw,.05,0,0,(w+3.2)/4,len/4);
+  const hw=w/2,tint=w>=12?1:.92;
+  const before=g.p.length/3;
+  quadUV(g.p,g.u,ax+nx*hw,az+nz*hw,bx+nx*hw,bz+nz*hw,bx-nx*hw,bz-nz*hw,ax-nx*hw,az-nz*hw,.14,0,0,w/9,len/9);
+  for(let j=before;j<g.p.length/3;j++)g.c.push(tint,tint,tint);
   if(w>=7){const step=22,dash=8;
-   for(let s=4;s<len-4;s+=step){const e=Math.min(s+dash,len-2);
-    const mx1=ax+dx*s,mz1=az+dz*s,mx2=ax+dx*e,mz2=az+dz*e,hnx=-dz*.35,hnz=dx*.35;
-    quad(g,mx1+hnx,mz1+hnz,mx2+hnx,mz2+hnz,mx2-hnx,mz2-hnz,mx1-hnx,mz1-hnz,.09,0xf3e9c8);}}
+   for(let s2=4;s2<len-4;s2+=step){const e=Math.min(s2+dash,len-2);
+    const mx1=ax+dx*s2,mz1=az+dz*s2,mx2=ax+dx*e,mz2=az+dz*e,hnx=-dz*.32,hnz=dx*.32;
+    quadUV(g.mp,null,mx1+hnx,mz1+hnz,mx2+hnx,mz2+hnz,mx2-hnx,mz2-hnz,mx1-hnx,mz1-hnz,.18,0,0,0,0);}}
+  if(w>=12)for(const sd of[-1,1]){const ex=nx*(hw-.45)*sd,ez=nz*(hw-.45)*sd,hnx=-dz*.16,hnz=dx*.16;
+   quadUV(g.mp,null,ax+ex+hnx,az+ez+hnz,bx+ex+hnx,bz+ez+hnz,bx+ex-hnx,bz+ez-hnz,ax+ex-hnx,az+ez-hnz,.18,0,0,0,0);}
  }}
-/* sungai */
 for(const pts of DATA.water){
  for(let i=0;i<pts.length-1;i++){
   const [ax,az]=pts[i],[bx,bz]=pts[i+1];let dx=bx-ax,dz=bz-az;const len=Math.hypot(dx,dz);if(len<1)continue;dx/=len;dz/=len;
-  const nx=-dz*7,nz=dx*7,g=rg((ax+bx)/2,(az+bz)/2);
-  quad(g,ax+nx,az+nz,bx+nx,bz+nz,bx-nx,bz-nz,ax-nx,az-nz,.02,0x4a90c2);}}
+  const nx=-dz,nz=dx,g=rg((ax+bx)/2,(az+bz)/2);
+  quadUV(g.bp,null,ax+nx*10,az+nz*10,bx+nx*10,bz+nz*10,bx-nx*10,bz-nz*10,ax-nx*10,az-nz*10,.1,0,0,0,0);
+  quadUV(g.wp,g.wu,ax+nx*6,az+nz*6,bx+nx*6,bz+nz*6,bx-nx*6,bz-nz*6,ax-nx*6,az-nz*6,.03,0,0,1.4,len/14);}}
 for(const [k,g] of roadGeo){
- const geo=new THREE.BufferGeometry();
- geo.setAttribute("position",new THREE.Float32BufferAttribute(g.p,3));
- geo.setAttribute("color",new THREE.Float32BufferAttribute(g.c,3));
- geo.computeVertexNormals();
- const [cx,cz]=k.split(",").map(Number);
- chunkAt(cx*CH+1,cz*CH+1).add(new THREE.Mesh(geo,new THREE.MeshLambertMaterial({vertexColors:true})));}
+ const [cx,cz]=k.split(",").map(Number),grp=chunkAt(cx*CH+1,cz*CH+1);
+ function addMesh(pa,ua,ca,mat){if(!pa.length)return;
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute("position",new THREE.Float32BufferAttribute(pa,3));
+  if(ua)geo.setAttribute("uv",new THREE.Float32BufferAttribute(ua,2));
+  if(ca)geo.setAttribute("color",new THREE.Float32BufferAttribute(ca,3));
+  geo.computeVertexNormals();grp.add(new THREE.Mesh(geo,mat));}
+ addMesh(g.pp,g.pu,null,matPaving);
+ addMesh(g.bp,null,null,matBank);
+ addMesh(g.wp,g.wu,null,matWater);
+ addMesh(g.p,g.u,g.c,matAsphalt);
+ addMesh(g.mp,null,null,matMark);}
 /* petak sawah/lahan */
 {
  const byChunk=new Map();
@@ -110,55 +187,143 @@ for(const [k,g] of roadGeo){
  const geo=new THREE.PlaneGeometry(1,1);geo.rotateX(-Math.PI/2);
  const greens=[0x86b95c,0x74a84e,0x9cc46a,0x6b9c46,0xb5c46e,0x8fae57];
  for(const [k,list] of byChunk){
-  const im=new THREE.InstancedMesh(geo,new THREE.MeshLambertMaterial({color:0xffffff}),list.length);
+  const im=new THREE.InstancedMesh(geo,new THREE.MeshLambertMaterial({map:texSawah}),list.length);
   const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),s=new THREE.Vector3(),v=new THREE.Vector3(),col=new THREE.Color();
-  list.forEach(([L,i],j)=>{v.set(L[0],.01,L[1]);s.set(L[2],1,L[3]);m4.compose(v,q,s);im.setMatrixAt(j,m4);
+  list.forEach(([L,i],j)=>{v.set(L[0],-.06,L[1]);s.set(L[2],1,L[3]);m4.compose(v,q,s);im.setMatrixAt(j,m4);
    im.setColorAt(j,col.setHex(greens[i%greens.length]));});
   const [cx,cz]=k.split(",").map(Number);chunkAt(cx*CH+1,cz*CH+1).add(im);}}
-/* bangunan osm: kotak + atap genteng, instanced per chunk */
+/* bangunan osm: dinding bertekstur jendela/pintu, tinggi sesuai luas, atap pelana genteng / dak ruko */
+function gableGeo(){
+ const p=[],u=[];
+ function tri(a,b,c,ua,ub,uc){p.push(...a,...b,...c);u.push(...ua,...ub,...uc);}
+ function quad2(a,b,c,d){tri(a,b,c,[0,0],[3,0],[3,1.4]);tri(a,c,d,[0,0],[3,1.4],[0,1.4]);}
+ quad2([-.58,0,-.58],[0,1,-.58],[0,1,.58],[-.58,0,.58]);
+ quad2([.58,0,.58],[0,1,.58],[0,1,-.58],[.58,0,-.58]);
+ tri([-.58,0,.58],[.58,0,.58],[0,1,.58],[0,0],[1,0],[.5,1]);
+ tri([.58,0,-.58],[-.58,0,-.58],[0,1,-.58],[0,0],[1,0],[.5,1]);
+ const geo=new THREE.BufferGeometry();
+ geo.setAttribute("position",new THREE.Float32BufferAttribute(p,3));
+ geo.setAttribute("uv",new THREE.Float32BufferAttribute(u,2));
+ geo.computeVertexNormals();return geo;}
 {
  const byChunk=new Map();
  DATA.buildings.forEach((B,i)=>{const k=Math.floor(B[0]/CH)+","+Math.floor(B[1]/CH);
   if(!byChunk.has(k))byChunk.set(k,[]);byChunk.get(k).push([B,i]);});
  const wallGeo=new THREE.BoxGeometry(1,1,1);wallGeo.translate(0,.5,0);
- const roofGeo=new THREE.ConeGeometry(.72,1,4);roofGeo.translate(0,.5,0);roofGeo.rotateY(Math.PI/4);
- const walls=[0xf2ead8,0xe8dcc4,0xffffff,0xf6e3c8,0xdfe8dd,0xf3d9c9];
- const roofs=[0xa5502e,0x8f4526,0xb06038,0x7a4a34,0x9c5a40,0x6e6e72];
+ const roofGeo=gableGeo();
+ const slabGeo=new THREE.BoxGeometry(1,1,1);slabGeo.translate(0,.5,0);
+ const walls=[0xffffff,0xf3e6c8,0xdcebf5,0xf6d9c4,0xe4efdc,0xfdf6e3,0xd9e2ee,0xf0dcc8];
+ const roofs=[0xffffff,0xe8c8b0,0xc9c9cc,0xf0d0b8,0xd8b8a0,0xbdbdc2];
+ const matWall=new THREE.MeshLambertMaterial({map:texWall});
+ const matRoof=new THREE.MeshLambertMaterial({map:texRoof,side:THREE.DoubleSide});
+ const matSlab=new THREE.MeshLambertMaterial({color:0x8d8d90});
  for(const [k,list] of byChunk){
-  const wm=new THREE.InstancedMesh(wallGeo,new THREE.MeshLambertMaterial({color:0xffffff}),list.length);
-  const rm=new THREE.InstancedMesh(roofGeo,new THREE.MeshLambertMaterial({color:0xffffff}),list.length);
-  const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),s=new THREE.Vector3(),v=new THREE.Vector3(),col=new THREE.Color();
+  const gable=list.filter(([B,i])=>B[2]*B[3]<520||hash(i+31)<.35);
+  const flat=list.filter(([B,i])=>!(B[2]*B[3]<520||hash(i+31)<.35));
+  const wm=new THREE.InstancedMesh(wallGeo,matWall,list.length);
+  const rm=new THREE.InstancedMesh(roofGeo,matRoof,Math.max(gable.length,1));
+  const sm=new THREE.InstancedMesh(slabGeo,matSlab,Math.max(flat.length,1));
+  const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),sv=new THREE.Vector3(),v=new THREE.Vector3(),col=new THREE.Color();
+  function heightOf(B,i){const area=B[2]*B[3],r=hash(i*1.7);
+   if(area<110)return 3.1+r*1.1;
+   if(area<300)return 4.2+r*3.4;
+   if(area<800)return 7+r*4.5;
+   return 10+r*7;}
   list.forEach(([B,i],j)=>{
-   const h=3.6+hash(i)*4.5+(B[2]>18?3:0);
+   const h=heightOf(B,i);
    e.set(0,-B[4],0);q.setFromEuler(e);
-   v.set(B[0],0,B[1]);s.set(B[2],h,B[3]);m4.compose(v,q,s);wm.setMatrixAt(j,m4);
-   wm.setColorAt(j,col.setHex(walls[i%walls.length]));
-   v.set(B[0],h,B[1]);s.set(B[2]*1.15,2+hash(i+9)*1.8,B[3]*1.15);m4.compose(v,q,s);rm.setMatrixAt(j,m4);
-   rm.setColorAt(j,col.setHex(roofs[i%roofs.length]));});
-  const [cx,cz]=k.split(",").map(Number);const g=chunkAt(cx*CH+1,cz*CH+1);g.add(wm);g.add(rm);}}
-/* pohon: batang + kerucut daun, instanced sepanjang jalan dekat pusat */
+   v.set(B[0],.08,B[1]);sv.set(B[2],h,B[3]);m4.compose(v,q,sv);wm.setMatrixAt(j,m4);
+   wm.setColorAt(j,col.setHex(walls[Math.floor(hash(i+3)*walls.length)]));});
+  gable.forEach(([B,i],j)=>{
+   const h=heightOf(B,i),rh=1.6+hash(i+9)*2.2+Math.min(B[2],B[3])*.14;
+   const alongZ=B[3]>B[2]*1.5;
+   e.set(0,-B[4]+(alongZ?Math.PI/2:0),0);q.setFromEuler(e);
+   v.set(B[0],h+.08,B[1]);sv.set(alongZ?B[3]*1.08:B[2]*1.08,rh,alongZ?B[2]*1.08:B[3]*1.08);
+   m4.compose(v,q,sv);rm.setMatrixAt(j,m4);
+   rm.setColorAt(j,col.setHex(roofs[Math.floor(hash(i+5)*roofs.length)]));});
+  flat.forEach(([B,i],j)=>{
+   const h=heightOf(B,i);
+   e.set(0,-B[4],0);q.setFromEuler(e);
+   v.set(B[0],h+.08,B[1]);sv.set(B[2]*1.04,.55,B[3]*1.04);m4.compose(v,q,sv);sm.setMatrixAt(j,m4);});
+  const [cx,cz]=k.split(",").map(Number);const g=chunkAt(cx*CH+1,cz*CH+1);
+  g.add(wm);if(gable.length)g.add(rm);if(flat.length)g.add(sm);}}
+/* pohon rapat di permukiman + jalan, instanced */
 {
  const spots=[];
- for(const [w,pts] of DATA.roads){if(w<7)continue;
+ for(const [w,pts] of DATA.roads){if(w<6)continue;
   for(let i=0;i<pts.length;i++){const [x,z]=pts[i];
-   if(Math.hypot(x,z)>7000)continue;
-   if(hash(x*.13+z*.71)>.45)continue;
-   spots.push([x+(hash(x+z)-.5)*36,z+(hash(z-x)-.5)*36]);}}
- const n=Math.min(spots.length,1600);
- const trunk=new THREE.InstancedMesh(new THREE.CylinderGeometry(.22,.3,2.6,5),M.lam(0x6b4a2f),n);
- const leaf=new THREE.InstancedMesh(new THREE.ConeGeometry(2.1,5.2,7),M.lam(0x3f7d34),n);
- const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),s=new THREE.Vector3(),v=new THREE.Vector3(),col=new THREE.Color();
- for(let i=0;i<n;i++){const [x,z]=spots[i],sc=.8+hash(i*3)*.9;
-  v.set(x,1.3*sc,z);s.set(sc,sc,sc);m4.compose(v,q,s);trunk.setMatrixAt(i,m4);
-  v.set(x,(2.6+2.4)*sc,z);m4.compose(v,q,s);leaf.setMatrixAt(i,m4);
-  leaf.setColorAt(i,col.setHSL(.29+hash(i)*.05,.5,.3+hash(i+4)*.14));}
- scene.add(trunk);scene.add(leaf);}
-
+   if(Math.hypot(x,z)>8000)continue;
+   if(hash(x*.13+z*.71)>.5)continue;
+   spots.push([x+(hash(x+z)-.5)*40,z+(hash(z-x)-.5)*40]);}}
+ for(let i=0;i<DATA.buildings.length;i+=2){const B=DATA.buildings[i];
+  if(Math.hypot(B[0],B[1])>6000)continue;
+  if(hash(i*2.3)>.42)continue;
+  spots.push([B[0]+(hash(i)-.5)*(B[2]+14),B[1]+(hash(i+8)-.5)*(B[3]+14)]);}
+ const n=Math.min(spots.length,2800);
+ const trunk=new THREE.InstancedMesh(new THREE.CylinderGeometry(.22,.32,2.8,5),M.lam(0x6b4a2f),n);
+ const leaf=new THREE.InstancedMesh(new THREE.ConeGeometry(2.3,5.6,7),
+  new THREE.MeshLambertMaterial({map:texLeaf}),n);
+ const leaf2=new THREE.InstancedMesh(new THREE.ConeGeometry(1.5,3.6,7),
+  new THREE.MeshLambertMaterial({map:texLeaf}),n);
+ const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),sv=new THREE.Vector3(),v=new THREE.Vector3(),col=new THREE.Color();
+ for(let i=0;i<n;i++){const [x,z]=spots[i],sc=.75+hash(i*3)*1.05;
+  v.set(x,1.4*sc,z);sv.set(sc,sc,sc);m4.compose(v,q,sv);trunk.setMatrixAt(i,m4);
+  v.set(x,(2.8+2.4)*sc,z);m4.compose(v,q,sv);leaf.setMatrixAt(i,m4);
+  leaf.setColorAt(i,col.setHSL(.29+hash(i)*.05,.5,.42+hash(i+4)*.2));
+  v.set(x,(2.8+4.6)*sc,z);m4.compose(v,q,sv);leaf2.setMatrixAt(i,m4);
+  leaf2.setColorAt(i,col.setHSL(.29+hash(i+2)*.05,.5,.46+hash(i+6)*.2));}
+ scene.add(trunk);scene.add(leaf);scene.add(leaf2);}
+/* tiang listrik + kabel di jalan utama dekat pusat */
+{
+ const poles=[],cables=[];
+ for(const [w,pts] of DATA.roads){if(w<9)continue;
+  let acc=0,prev=null;
+  for(let i=0;i<pts.length-1;i++){const [ax,az]=pts[i],[bx,bz]=pts[i+1];
+   const len=Math.hypot(bx-ax,bz-az);acc+=len;
+   if(acc<110)continue;acc=0;
+   if(Math.hypot(bx,bz)>6500){prev=null;continue;}
+   let dx=bx-ax,dz=bz-az;const L=Math.hypot(dx,dz)||1;dx/=L;dz/=L;
+   const px2=bx-dz*(w/2+2.2),pz2=bz+dx*(w/2+2.2);
+   poles.push([px2,pz2]);
+   if(prev&&Math.hypot(px2-prev[0],pz2-prev[1])<230)
+    cables.push(prev[0],8.6,prev[1],px2,8.6,pz2,prev[0],7.8,prev[1],px2,7.8,pz2);
+   prev=[px2,pz2];}}
+ const n=Math.min(poles.length,900);
+ const pole=new THREE.InstancedMesh(new THREE.CylinderGeometry(.16,.2,9,5),M.lam(0x7a7f84),n);
+ const arm=new THREE.InstancedMesh(new THREE.BoxGeometry(2.2,.16,.16),M.lam(0x6a6f74),n);
+ const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),sv=new THREE.Vector3(1,1,1),v=new THREE.Vector3();
+ for(let i=0;i<n;i++){v.set(poles[i][0],4.5,poles[i][1]);m4.compose(v,q,sv);pole.setMatrixAt(i,m4);
+  v.set(poles[i][0],8.6,poles[i][1]);m4.compose(v,q,sv);arm.setMatrixAt(i,m4);}
+ scene.add(pole);scene.add(arm);
+ if(cables.length){const cg=new THREE.BufferGeometry();
+  cg.setAttribute("position",new THREE.Float32BufferAttribute(cables,3));
+  scene.add(new THREE.LineSegments(cg,new THREE.LineBasicMaterial({color:0x2c2f33})));}}
+/* pagar halaman rumah dekat pusat kota */
+{
+ const items=[];
+ for(let i=0;i<DATA.buildings.length&&items.length<900;i++){const B=DATA.buildings[i];
+  if(Math.hypot(B[0],B[1])>4500||B[2]*B[3]>420)continue;
+  if(hash(i*3.1)>.4)continue;items.push([B,i]);}
+ const fence=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),
+  new THREE.MeshLambertMaterial({color:0xffffff}),Math.max(items.length,1));
+ const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),sv=new THREE.Vector3(),v=new THREE.Vector3(),col=new THREE.Color();
+ const fcols=[0xd8d2c2,0x9db38a,0xb8a888,0x8fa3b8,0xc4b49a];
+ items.forEach(([B,i],j)=>{e.set(0,-B[4],0);q.setFromEuler(e);
+  const off=B[3]/2+2.4;
+  v.set(B[0]+Math.sin(B[4])*off,.55,B[1]+Math.cos(B[4])*off);
+  sv.set(B[2]+3,1.1,.28);m4.compose(v,q,sv);fence.setMatrixAt(j,m4);
+  fence.setColorAt(j,col.setHex(fcols[i%fcols.length]));});
+ if(items.length)scene.add(fence);}
+/* gundukan tanah rendah jauh (demak dataran rendah, bukan gunung) */
+for(let i=0;i<14;i++){const a=hash(i*7)*Math.PI*2,d=9000+hash(i*11)*13000;
+ const mound=new THREE.Mesh(new THREE.ConeGeometry(1600+hash(i)*1800,60+hash(i+2)*90,9),
+  new THREE.MeshLambertMaterial({map:texGrass,color:0xbcc9a0}));
+ mound.position.set(Math.cos(a)*d,0,Math.sin(a)*d);scene.add(mound);}
 /* ---------- landmark ---------- */
 function roofTier(parent,w,y,h,c){const m=new THREE.Mesh(new THREE.ConeGeometry(w*.72,h,4),M.lam(c));
  m.rotation.y=Math.PI/4;m.scale.z=.82;m.position.y=y+h/2;parent.add(m);return m;}
 const mosque=new THREE.Group();mosque.position.set(-40,0,0);scene.add(mosque);
-box(64,2,52,0xd8cfb8,0,1,0,mosque);                       /* halaman paving */
+{const pv=new THREE.Mesh(new THREE.BoxGeometry(64,2,52),matPaving);pv.position.set(0,1,0);mosque.add(pv);} /* halaman paving */
 box(34,7,28,0xf3ead2,0,5.5,0,mosque);                     /* bangunan utama */
 roofTier(mosque,40,9,8,0x4a3a30);roofTier(mosque,28,16,7,0x54423a);roofTier(mosque,17,22,6,0x4a3a30);
 cyl(.3,.5,4,0x2e7d5b,0,30,0,mosque,6);                    /* mahkota hijau */
@@ -183,7 +348,8 @@ const cres=new THREE.Mesh(new THREE.TorusGeometry(1.1,.22,6,14,Math.PI*1.45),M.b
 cres.position.y=52;cres.rotation.z=Math.PI*.78;menara.add(cres);
 /* alun-alun */
 const alun=new THREE.Group();alun.position.set(210,0,10);scene.add(alun);
-const lawn=new THREE.Mesh(new THREE.PlaneGeometry(190,170),M.lam(0x69a84c));
+const lawnTex=texGrass.clone();lawnTex.needsUpdate=true;lawnTex.repeat.set(26,24);
+const lawn=new THREE.Mesh(new THREE.PlaneGeometry(190,170),new THREE.MeshLambertMaterial({map:lawnTex}));
 lawn.rotation.x=-Math.PI/2;lawn.position.y=.04;alun.add(lawn);
 cyl(.18,.18,26,0xdddddd,-70,13,0,alun,6);
 const flagGeo=new THREE.PlaneGeometry(9,5.4,10,4);
@@ -373,7 +539,7 @@ function animate(){
   px+=Math.sin(heading)*speed*dt; pz+=Math.cos(heading)*speed*dt;
   const dc=Math.hypot(px,pz);if(dc>24000){px*=24000/dc;pz*=24000/dc;}
  }
- player.position.set(px,0,pz);player.rotation.y=heading;
+ player.position.set(px,.14,pz);player.rotation.y=heading;
  const u=player.userData;
  u.steer.rotation.y=steerVis*.55;
  u.body.rotation.z=-steerVis*Math.min(1,Math.abs(speed)/22)*.42;
@@ -394,7 +560,7 @@ function animate(){
   const aa=tr.path[tr.seg],bb=tr.path[tr.seg+tr.dir]||aa;
   const x=aa[0]+(bb[0]-aa[0])*tr.t,z=aa[1]+(bb[1]-aa[1])*tr.t;
   const lane=tr.dir>0?2.6:-2.6,ang=Math.atan2(bb[0]-aa[0],bb[1]-aa[1]);
-  tr.v.position.set(x+Math.cos(ang)*lane,0,z-Math.sin(ang)*lane);
+  tr.v.position.set(x+Math.cos(ang)*lane,.14,z-Math.sin(ang)*lane);
   tr.v.rotation.y=ang;
   const spin=tr.spd*dt/.35;
   if(tr.kind==="matic"){tr.v.userData.wf.userData.spin.rotation.x+=spin;tr.v.userData.wr.userData.spin.rotation.x+=spin;}
@@ -434,6 +600,7 @@ function animate(){
  if(frame%6===0){minimap();
   $("kmh").textContent=Math.round(Math.abs(speed)*3.6);
   $("needle").style.transform="rotate("+(-heading*57.3)+"deg)";}
+ texWater.offset.y-=dt*.22;texWater.offset.x=Math.sin(t*.4)*.02;
  renderer.render(scene,camera);
 }
 updateChunks();minimap();animate();
