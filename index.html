@@ -18,14 +18,20 @@ button{font:inherit;text-transform:lowercase;border:1px solid rgba(255,255,255,.
 button:active{transform:scale(.96)}
 #speed{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:5;padding:6px 16px;text-align:center;pointer-events:none}
 #speed b{font-size:26px}#speed small{display:block;font-size:11px;opacity:.9}
-.pad{position:fixed;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:6;display:flex;gap:10px}
-#padl{left:12px}#padr{right:12px}.pad button{width:66px;height:66px;border-radius:50%;font-size:14px}
-#gas{background:rgba(28,140,70,.88)}#rem{background:rgba(180,50,40,.88)}
+.pad{position:fixed;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:6;display:flex;gap:10px;align-items:flex-end}
+#padr{right:12px}.pad button{width:78px;height:92px;border-radius:26px;font-size:16px}
+#gas{background:rgba(28,140,70,.9);height:112px}#rem{background:rgba(180,50,40,.9)}
+#joy{position:fixed;left:16px;bottom:calc(18px + env(safe-area-inset-bottom,0px));z-index:6;width:128px;height:128px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.10) 0 34%,rgba(16,34,28,.55) 35% 100%);border:2px solid rgba(255,255,255,.35);touch-action:none}
+#joy:before,#joy:after{content:"";position:absolute;background:rgba(255,255,255,.18)}
+#joy:before{left:50%;top:10px;bottom:10px;width:2px;margin-left:-1px}
+#joy:after{top:50%;left:10px;right:10px;height:2px;margin-top:-1px}
+#joyknob{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;background:rgba(255,215,94,.92);border:2px solid rgba(0,0,0,.25);box-shadow:0 4px 14px rgba(0,0,0,.35);pointer-events:none}
+#joy span{position:absolute;left:0;right:0;bottom:-20px;text-align:center;font-size:11px;font-weight:700;text-shadow:0 1px 3px rgba(0,0,0,.6)}
 #start{position:fixed;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;background:rgba(10,30,24,.45)}
 #start .card{padding:22px;text-align:center;max-width:min(88vw,420px)}
 #start h1{margin:0 0 6px;font-size:28px}#start p{margin:4px 0 14px;font-size:14px;line-height:1.5}
 #start button{background:#1c8c46;font-size:17px;padding:10px 26px}
-@media(max-width:560px){#hud h1{font-size:16px}#minimap{width:96px;height:96px}#topbtns{top:calc(140px + env(safe-area-inset-top,0px))}.pad button{width:58px;height:58px}}
+@media(max-width:560px){#hud h1{font-size:16px}#minimap{width:96px;height:96px}#topbtns{top:calc(140px + env(safe-area-inset-top,0px))}.pad button{width:66px;height:82px}#gas{height:98px}#joy{width:112px;height:112px}}
 </style></head><body>
 <div id="scene"></div>
 <div id="hud" class="plate"><h1>jelajah demak 3d</h1><div class="sub">naik motor keliling kabupaten demak</div>
@@ -34,10 +40,10 @@ button:active{transform:scale(.96)}
 <div id="mapwrap" class="plate"><canvas id="minimap" width="244" height="244"></canvas><div id="compass"><span id="needle">⬆</span> utara</div></div>
 <div id="topbtns"><button id="btncam">kamera</button><button id="btnhorn">klakson</button><button id="btnreset">ulang</button></div>
 <div id="speed" class="plate"><b id="kmh">0</b><small>km/jam</small></div>
-<div class="pad" id="padl"><button id="kiri">←<br>kiri</button><button id="kanan">→<br>kanan</button></div>
+<div id="joy"><div id="joyknob"></div><span>joystick</span></div>
 <div class="pad" id="padr"><button id="rem">↓<br>rem</button><button id="gas">↑<br>gas</button></div>
 <div id="start"><div class="card plate"><h1>jelajah demak 3d</h1>
-<p>mulai dari masjid agung, keliling alun-alun, simpang enam, jalan pantura, sampai desa &amp; kecamatan se-kabupaten demak. jalannya dari peta asli openstreetmap.</p>
+<p>mulai dari masjid agung, keliling alun-alun, simpang enam, jalan pantura, sampai desa &amp; kecamatan se-kabupaten demak. jalannya dari peta asli openstreetmap. versi 1.6: joystick analog, tabrakan aktif, keramaian sesuai zona penduduk.</p>
 <button id="btnstart">mulai jalan</button></div></div>
 <script src="assets/three.min.js"></script>
 <script>
@@ -283,6 +289,74 @@ function gableGeo(){
  geo.setAttribute("position",new THREE.Float32BufferAttribute(p,3));
  geo.setAttribute("uv",new THREE.Float32BufferAttribute(u,2));
  geo.computeVertexNormals();return geo;}
+
+/* ---------- tabrakan: spatial hash lingkaran vs kotak (obb) + sungai ----------
+   motor tidak tembus bangunan/toko/pohon/tiang/sungai */
+const COLL=new Map(),CCELL=32;let bridgePts=[];
+function collInsert(c){const R=c.r!=null?c.r:Math.hypot(c.hw,c.hd);
+ const x0=Math.floor((c.x-R)/CCELL),x1=Math.floor((c.x+R)/CCELL),
+       z0=Math.floor((c.z-R)/CCELL),z1=Math.floor((c.z+R)/CCELL);
+ for(let i=x0;i<=x1;i++)for(let j=z0;j<=z1;j++){const k=i+","+j;
+  if(!COLL.has(k))COLL.set(k,[]);COLL.get(k).push(c);}}
+function addOBB(x,z,hw,hd,ry){collInsert({x,z,hw,hd,cos:Math.cos(ry),sin:Math.sin(ry)});}
+function addCirc(x,z,r){collInsert({x,z,r});}
+for(const B of DATA.buildings)addOBB(B[0],B[1],B[2]/2,B[3]/2,-B[4]);
+/* sungai sebagai segmen penghalang; jembatan jadi celah lewat */
+const WCOLL=new Map();
+for(const pts of DATA.water)for(let i=0;i<pts.length-1;i++){
+ const a=pts[i],b=pts[i+1],mx=(a[0]+b[0])/2,mz=(a[1]+b[1])/2;
+ if(Math.hypot(mx,mz)>15000)continue;
+ const seg={ax:a[0],az:a[1],bx:b[0],bz:b[1]};
+ const steps=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/40));
+ const seen=new Set();
+ for(let q=0;q<=steps;q++){const x=a[0]+(b[0]-a[0])*q/steps,z=a[1]+(b[1]-a[1])*q/steps;
+  const k=Math.floor(x/48)+","+Math.floor(z/48);
+  if(seen.has(k))continue;seen.add(k);
+  if(!WCOLL.has(k))WCOLL.set(k,[]);WCOLL.get(k).push(seg);}}
+function resolveCollisions(){
+ let hit=0;const PR=.85,seen=new Set();
+ const cx=Math.floor(px/CCELL),cz=Math.floor(pz/CCELL);
+ for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
+  const list=COLL.get((cx+i)+","+(cz+j));if(!list)continue;
+  for(const c of list){if(seen.has(c))continue;seen.add(c);
+   const dx=px-c.x,dz=pz-c.z;
+   if(c.r!=null){const rr=c.r+PR,d2=dx*dx+dz*dz;
+    if(d2<rr*rr&&d2>1e-6){const d=Math.sqrt(d2);
+     px=c.x+dx/d*rr;pz=c.z+dz/d*rr;hit=Math.max(hit,rr-d);}}
+   else{const lx=dx*c.cos-dz*c.sin,lz=dx*c.sin+dz*c.cos;
+    const qx=Math.max(-c.hw,Math.min(c.hw,lx)),qz=Math.max(-c.hd,Math.min(c.hd,lz));
+    const ddx=lx-qx,ddz=lz-qz,d2=ddx*ddx+ddz*ddz;
+    if(d2<PR*PR){
+     if(d2>1e-6){const d=Math.sqrt(d2),nlx=ddx/d,nlz=ddz/d,pen=PR-d;
+      px+=(nlx*c.cos+nlz*c.sin)*pen;pz+=(-nlx*c.sin+nlz*c.cos)*pen;
+      hit=Math.max(hit,pen);}
+     else{const penX=c.hw-Math.abs(lx)+PR,penZ=c.hd-Math.abs(lz)+PR;
+      let nlx=0,nlz=0,pen;
+      if(penX<penZ){nlx=lx>=0?1:-1;pen=penX;}else{nlz=lz>=0?1:-1;pen=penZ;}
+      px+=(nlx*c.cos+nlz*c.sin)*pen;pz+=(-nlx*c.sin+nlz*c.cos)*pen;
+      hit=Math.max(hit,pen);}}}}}
+ /* sungai: dorong keluar kecuali lagi di atas jembatan */
+ let onBridge=false;
+ for(const bp of bridgePts)if(Math.hypot(px-bp[0],pz-bp[1])<16){onBridge=true;break;}
+ if(!onBridge){
+  const wx=Math.floor(px/48),wz=Math.floor(pz/48),wseen=new Set();
+  let bestD=4.6,bestQx=0,bestQz=0,bestNx=1,bestNz=0;
+  for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
+   const list=WCOLL.get((wx+i)+","+(wz+j));if(!list)continue;
+   for(const sg of list){if(wseen.has(sg))continue;wseen.add(sg);
+    const vx=sg.bx-sg.ax,vz=sg.bz-sg.az,L2=vx*vx+vz*vz||1;
+    let tt=((px-sg.ax)*vx+(pz-sg.az)*vz)/L2;tt=Math.max(0,Math.min(1,tt));
+    const qx=sg.ax+vx*tt,qz=sg.az+vz*tt,d=Math.hypot(px-qx,pz-qz);
+    if(d<bestD){bestD=d;bestQx=qx;bestQz=qz;
+     const L=Math.sqrt(L2);bestNx=-vz/L;bestNz=vx/L;}}}
+  if(bestD<4.6){
+   if(bestD>1e-4){const dx=px-bestQx,dz=pz-bestQz;
+    px=bestQx+dx/bestD*4.6;pz=bestQz+dz/bestD*4.6;}
+   else{const side=(typeof heading!=="undefined"&&
+      Math.sin(heading)*bestNx+Math.cos(heading)*bestNz>0)?-1:1;
+    px=bestQx+bestNx*side*4.6;pz=bestQz+bestNz*side*4.6;}
+   hit=Math.max(hit,4.6-bestD);}}
+ return hit;}
 {
  const byChunk=new Map();
  DATA.buildings.forEach((B,i)=>{const k=Math.floor(B[0]/CH)+","+Math.floor(B[1]/CH);
@@ -302,16 +376,22 @@ function gableGeo(){
   const rm=new THREE.InstancedMesh(roofGeo,matRoof,Math.max(gable.length,1));
   const sm=new THREE.InstancedMesh(slabGeo,matSlab,Math.max(flat.length,1));
   const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),sv=new THREE.Vector3(),v=new THREE.Vector3(),col=new THREE.Color();
-  function heightOf(B,i){const area=B[2]*B[3],r=hash(i*1.7);
-   if(area<110)return 3.1+r*1.1;
-   if(area<300)return 4.2+r*3.4;
-   if(area<800)return 7+r*4.5;
-   return 10+r*7;}
+  function heightOf(B,i){const area=B[2]*B[3],r=hash(i*1.7),dc=Math.hypot(B[0]-80,B[1]-40);
+   /* footprint osm asli; tipe ditebak dari luas + jarak pusat kota:
+      besar=kantor/sekolah/pasar, sedang di kota=ruko 2-3 lantai, kecil=rumah */
+   if(area>=800)return 10+r*6;
+   if(area>=300)return dc<2600?7.5+r*3.5:5.5+r*2.5;
+   if(area>=110)return dc<1800?6+r*3:3.6+r*1.4;
+   return 3.1+r*1.1;}
   list.forEach(([B,i],j)=>{
    const h=heightOf(B,i);
    e.set(0,-B[4],0);q.setFromEuler(e);
    v.set(B[0],.08,B[1]);sv.set(B[2],h,B[3]);m4.compose(v,q,sv);wm.setMatrixAt(j,m4);
-   wm.setColorAt(j,col.setHex(walls[Math.floor(hash(i+3)*walls.length)]));});
+   {const area=B[2]*B[3],dc=Math.hypot(B[0]-80,B[1]-40);
+    const pal=area>=800?[0xf5f2ea,0xe8eef2,0xf0e6d2,0xdfe8dc]
+      :area>=110&&dc<2600?[0xf6d9c4,0xdcebf5,0xe4efdc,0xfdf6e3,0xf0dcc8,0xd9e2ee]
+      :walls;
+    wm.setColorAt(j,col.setHex(pal[Math.floor(hash(i+3)*pal.length)]));}});
   gable.forEach(([B,i],j)=>{
    const h=heightOf(B,i),rh=1.6+hash(i+9)*2.2+Math.min(B[2],B[3])*.14;
    const alongZ=B[3]>B[2]*1.5;
@@ -357,7 +437,32 @@ function gableGeo(){
    v.set(B[0]+Math.sin(B[4])*off+Math.cos(B[4])*side,.65,B[1]+Math.cos(B[4])*off-Math.sin(B[4])*side);
    const sc=.8+hash(i+17)*1.15;sv.set(sc*1.35,sc*.78,sc*1.35);m4.compose(v,q,sv);bush.setMatrixAt(j,m4);
    bush.setColorAt(j,col.setHSL(.3+hash(i)*.04,.48,.3+hash(i+4)*.16));});
-  g.add(bush);}}
+  g.add(bush);
+  /* fasad per tipe: etalase kaca ruko/kantor, jendela+pintu rumah, joglo bertingkat */
+  const fac=list.filter(([B,i])=>B[2]>=5&&B[3]>=5);
+  if(fac.length){
+   const win=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),
+    new THREE.MeshPhongMaterial({color:0x9fd4e8,shininess:110,specular:0xeaf7ff}),fac.length);
+   const door=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),
+    new THREE.MeshLambertMaterial({color:0x4a3626}),fac.length);
+   fac.forEach(([B,i],j)=>{const h=heightOf(B,i),area=B[2]*B[3],front=B[3]/2+.07;
+    e.set(0,-B[4],0);q.setFromEuler(e);
+    v.set(B[0]+Math.sin(B[4])*front,Math.min(h-1.3,area>=110?3.3:2.2),B[1]+Math.cos(B[4])*front);
+    sv.set(Math.min(B[2]*.72,18),area>=110?1.8:1.05,.12);m4.compose(v,q,sv);win.setMatrixAt(j,m4);
+    v.set(B[0]+Math.sin(B[4])*front+Math.cos(B[4])*B[2]*.3,1.05,
+          B[1]+Math.cos(B[4])*front-Math.sin(B[4])*B[2]*.3);
+    sv.set(1.15,2.1,.14);m4.compose(v,q,sv);door.setMatrixAt(j,m4);});
+   g.add(win);g.add(door);}
+  const joglo=gable.filter(([B,i])=>B[2]*B[3]<300&&hash(i+43)<.3);
+  if(joglo.length){
+   const tier=new THREE.InstancedMesh(new THREE.ConeGeometry(.72,1,4),matRoof,joglo.length);
+   joglo.forEach(([B,i],j)=>{const h=heightOf(B,i),
+     rh=1.6+hash(i+9)*2.2+Math.min(B[2],B[3])*.14;
+    e.set(0,-B[4]+Math.PI/4,0);q.setFromEuler(e);
+    v.set(B[0],h+rh*.78,B[1]);sv.set(B[2]*.66,1.9,B[3]*.66);
+    m4.compose(v,q,sv);tier.setMatrixAt(j,m4);
+    tier.setColorAt(j,col.setHex(roofs[Math.floor(hash(i+5)*roofs.length)]));});
+   g.add(tier);}}}
 /* pohon rapat di permukiman + jalan, instanced */
 {
  const spots=[];
@@ -382,7 +487,7 @@ function gableGeo(){
   new THREE.MeshBasicMaterial({color:0x14200f,transparent:true,opacity:.26,depthWrite:false}),n);
  const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),sv=new THREE.Vector3(),v=new THREE.Vector3(),col=new THREE.Color();
  const e3=new THREE.Euler();
- for(let i=0;i<n;i++){const [x,z]=spots[i],sc=.8+hash(i*3)*1.15,rot=hash(i*7)*6.28;
+ for(let i=0;i<n;i++){const [x,z]=spots[i],sc=.8+hash(i*3)*1.15,rot=hash(i*7)*6.28;addCirc(x,z,.5);
   e3.set(0,rot,0);q.setFromEuler(e3);
   v.set(x,1.7*sc,z);sv.set(sc,sc,sc);m4.compose(v,q,sv);trunk.setMatrixAt(i,m4);
   v.set(x+1.6,.09,z+2);sv.set(sc,1,sc);m4.compose(v,q,sv);treeAO.setMatrixAt(i,m4);
@@ -415,7 +520,7 @@ function gableGeo(){
  const pole=new THREE.InstancedMesh(new THREE.CylinderGeometry(.16,.2,9,5),M.lam(0x7a7f84),n);
  const arm=new THREE.InstancedMesh(new THREE.BoxGeometry(2.2,.16,.16),M.lam(0x6a6f74),n);
  const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),sv=new THREE.Vector3(1,1,1),v=new THREE.Vector3();
- for(let i=0;i<n;i++){v.set(poles[i][0],4.5,poles[i][1]);m4.compose(v,q,sv);pole.setMatrixAt(i,m4);
+ for(let i=0;i<n;i++){addCirc(poles[i][0],poles[i][1],.38);v.set(poles[i][0],4.5,poles[i][1]);m4.compose(v,q,sv);pole.setMatrixAt(i,m4);
   v.set(poles[i][0],8.6,poles[i][1]);m4.compose(v,q,sv);arm.setMatrixAt(i,m4);}
  scene.add(pole);scene.add(arm);
  if(cables.length){const cg=new THREE.BufferGeometry();
@@ -645,6 +750,16 @@ for(const [w,pts] of DATA.roads){if(w<7)continue;
   const mx=(a[0]+b[0])/2,mz=(a[1]+b[1])/2,d=Math.hypot(mx-120,mz-120);
   if(d<4600&&Math.hypot(b[0]-a[0],b[1]-a[1])>18)mainSegs.push({w,a,b,d});}}
 mainSegs.sort((p,q)=>p.d-q.d);
+/* kepadatan sesuai penduduk kabupaten demak (±1,2 juta jiwa):
+   pusat kota/alun-alun sangat rame, jalan utama rame, desa sedang, sawah sepi */
+function zoneDensity(x,z){const dc=Math.hypot(x-80,z-40);
+ if(dc<750)return 1;if(dc<1800)return .78;if(dc<3600)return .52;
+ let best=1e12;for(const p of DATA.places){if(p[3]<1)continue;
+  const d=Math.hypot(p[1]-x,p[2]-z);if(d<best)best=d;}
+ if(best<500)return .55;if(best<1200)return .34;return .16;}
+function zoneLabel(x,z){const d=zoneDensity(x,z);
+ return d>=.9?"pusat kota sangat rame":d>=.65?"jalan utama rame"
+  :d>=.4?"permukiman sedang":"desa/sawah sepi";}
 /* ---------- papan nama toko generik (tanpa merek asli) ---------- */
 const shopNames=[["warung makan","#c0392b"],["toko kelontong","#1d6b3c"],["bengkel motor","#243028"],
  ["apotek sehat","#1a7a6d"],["salon ayu","#a03a7a"],["counter pulsa","#2456a8"],
@@ -940,7 +1055,7 @@ instMesh(boxGeo1,lamWhite(),gapuraTop);
 instMesh(boxGeo1,lamWhite(),umbulPole);
 instMesh(planeGeo1,new THREE.MeshLambertMaterial({color:0xffffff,side:THREE.DoubleSide}),umbulFlag);
 /* ---------- pejalan kaki instanced: warga, anak sekolah, ibu belanja, bapak sarungan ---------- */
-const PED_N=76;
+const PED_N=112;
 const pedTorso=new THREE.InstancedMesh(boxGeo1,lamWhite(),PED_N);
 const pedHead=new THREE.InstancedMesh(new THREE.SphereGeometry(.21,8,6),lamWhite(),PED_N);
 const legGeo=new THREE.BoxGeometry(.17,.82,.17);legGeo.translate(0,-.41,0);
@@ -960,11 +1075,11 @@ const peds=[];
  for(let i=0;i<PED_N;i++){
   const kind=i%4; /* 0 warga, 1 anak sekolah, 2 ibu, 3 bapak sarungan */
   let ped;
-  if(i>=PED_N-18){ /* kerumunan pasar/alun/masjid: berdiri sambil gerak kecil */
+  if(i>=PED_N-26){ /* kerumunan pasar/alun/masjid: berdiri sambil gerak kecil */
    const spot=i%3===0?[210,26]:i%3===1?marketSpots[i%marketSpots.length]:[30,34];
    ped={stand:true,x:spot[0]+(hash(i*3)-.5)*36,z:spot[1]+(hash(i*5)-.5)*30,
     ry:hash(i*7)*6.28,phase:hash(i*9)*9,kind};}
-  else{const sg=walkSegs[Math.floor(hash(i*13)*Math.min(walkSegs.length,420))%walkSegs.length];
+  else{const sg=walkSegs[Math.floor(Math.pow(hash(i*13),1.6)*Math.min(walkSegs.length,420))%walkSegs.length];
    ped={sg,t:hash(i*17),dir:i%2?1:-1,side:i%3?1:-1,spd:1.15+hash(i*19)*.95,
     phase:hash(i*9)*9,kind};}
   ped.shirt=kind===1?0xf2f2ee:shirtCols[i%shirtCols.length];
@@ -982,6 +1097,9 @@ function setInst(im,i,x,y,z,ry,rx,sx,sy,sz){
  _m4.compose(_v,_q,_s);im.setMatrixAt(i,_m4);}
 function updatePeds(dt,t){
  peds.forEach((p,i)=>{
+  if(p.hidden){p.x=null;
+   for(const im of[pedTorso,pedHead,pedLegL,pedLegR,pedArmL,pedArmR,pedSkirt,pedBag])
+    setInst(im,i,0,-60,0,0,0,.001,.001,.001);return;}
   let x,z,ry,moving=1;
   if(p.stand){x=p.x;z=p.z;ry=p.ry+Math.sin(t*.7+p.phase)*.35;moving=.18;}
   else{const {w,a,b}=p.sg;let dx=b[0]-a[0],dz=b[1]-a[1];
@@ -991,8 +1109,12 @@ function updatePeds(dt,t){
    const off=p.side*(w/2+2.3);
    x=a[0]+dx*len*p.t-dz*off;z=a[1]+dz*len*p.t+dx*off;
    ry=Math.atan2(dx*p.dir,dz*p.dir);}
+  p.x=x;p.z=z;
+  let dodgeY=0;
+  if(p.dodge>0){p.dodge-=dt;const s2=Math.sin(Math.min(1,p.dodge/.55)*Math.PI);
+   x+=p.dodgeX*s2*2.4;z+=p.dodgeZ*s2*2.4;dodgeY=s2*.6;moving=1.6;}
   const sw=Math.sin(t*6.4+p.phase)*.58*moving;
-  const bob=Math.abs(Math.sin(t*6.4+p.phase))*.07*moving;
+  const bob=Math.abs(Math.sin(t*6.4+p.phase))*.07*moving+dodgeY;
   const sc=p.kind===1?.78:1;
   const cos=Math.cos(ry),sin=Math.sin(ry);
   setInst(pedTorso,i,x,(1.12+bob)*sc,z,ry,0,.46*sc,.68*sc,.28*sc);
@@ -1009,7 +1131,7 @@ function updatePeds(dt,t){
  for(const im of[pedTorso,pedHead,pedLegL,pedLegR,pedArmL,pedArmR,pedSkirt,pedBag])
   im.instanceMatrix.needsUpdate=true;}
 /* ---------- kendaraan instanced padat dua arah ---------- */
-const VEH_N=48;
+const VEH_N=64;let VEH_PATHS=[];
 const vehBody=new THREE.InstancedMesh(boxGeo1,lamWhite(),VEH_N);
 const vehCabin=new THREE.InstancedMesh(boxGeo1,lamWhite(),VEH_N);
 const vehCargo=new THREE.InstancedMesh(boxGeo1,lamWhite(),VEH_N);
@@ -1024,10 +1146,12 @@ for(const im of[vehBody,vehCabin,vehCargo,vehRider,vehHelm,vehWheel,vehLight,veh
 const vehs=[];
 {
  const paths=DATA.roads.filter(r=>r[0]>=9&&r[1].length>3&&r[1].some(p=>Math.hypot(p[0]-120,p[1]-120)<3200));
+ paths.sort((p,q)=>Math.min(...p[1].map(a=>Math.hypot(a[0]-120,a[1]-120)))
+  -Math.min(...q[1].map(a=>Math.hypot(a[0]-120,a[1]-120))));VEH_PATHS=paths;
  const cols=[0x2a6db0,0xeeeeee,0x22242a,0x3f9e4d,0xf0a030,0xd83a2e,0x8a4db0,0xb9c0c6];
  for(let i=0;i<VEH_N;i++){
-  const kind=i<24?"motor":i<33?"car":i<38?"pickup":i<42?"truck":i<45?"becak":i<47?"sepeda":"andong";
-  const path=paths[Math.floor(hash(i*7)*paths.length)][1];
+  const kind=i<34?"motor":i<46?"car":i<53?"pickup":i<58?"truck":i<61?"becak":i<63?"sepeda":"andong";
+  const path=paths[Math.floor(Math.pow(hash(i*7),1.5)*paths.length)][1];
   vehs.push({kind,path,seg:Math.floor(hash(i*13)*(path.length-1)),t:hash(i*17),
    dir:i%2?1:-1,phase:hash(i)*9,spin:0,
    spd:kind==="motor"?10+hash(i)*4:kind==="car"?12:kind==="pickup"?10:kind==="truck"?8.5:4.2});
@@ -1039,19 +1163,26 @@ const vehs=[];
   vehHelm.setColorAt(i,_c.setHex(kind==="motor"?cols[(i+5)%cols.length]:0xc98d64));}}
 function updateVehs(dt,t){
  vehs.forEach((v,i)=>{
+  if(v.hidden){v.x=null;
+   for(const im of[vehBody,vehCabin,vehCargo,vehRider,vehHelm,vehLight,vehTail])
+    setInst(im,i,0,-60,0,0,0,.001,.001,.001);
+   for(let j=0;j<4;j++)setInst(vehWheel,i*4+j,0,-60,0,0,0,.001,.001,.001);return;}
   const a=v.path[v.seg],b=v.path[v.seg+v.dir]||a;
   const len=Math.hypot(b[0]-a[0],b[1]-a[1])||1;
   /* berhenti/melambat di persimpangan sederhana */
   const nearNode=v.t>.86&&hash(v.seg*3.7+v.phase)>.55;
-  const spd=v.spd*(nearNode?.22:1);
+  if(v.slow>0)v.slow-=dt;
+  const spd=v.spd*(nearNode?.22:1)*(v.slow>0?.18:1);
   v.t+=spd*dt/len;v.spin+=spd*dt/.36;
   if(v.t>=1){v.t=0;v.seg+=v.dir;
    if(v.seg<0||v.seg>=v.path.length-1){v.dir*=-1;v.seg=Math.max(0,Math.min(v.path.length-2,v.seg));}}
   const aa=v.path[v.seg],bb=v.path[v.seg+v.dir]||aa;
   const ang=Math.atan2(bb[0]-aa[0],bb[1]-aa[1]);
-  const lane=v.dir>0?2.7:-2.7;
+  v.laneOff=(v.laneOff||0)*Math.max(0,1-dt*.7);
+  const lane=(v.dir>0?2.7:-2.7)+v.laneOff;
   const x=aa[0]+(bb[0]-aa[0])*v.t+Math.cos(ang)*lane;
   const z=aa[1]+(bb[1]-aa[1])*v.t-Math.sin(ang)*lane;
+  v.x=x;v.z=z;v.ang=ang;
   const sin=Math.sin(ang),cos=Math.cos(ang);
   const at=(lx,ly,lz)=>[x+cos*lx+sin*lz,ly,z-sin*lx+cos*lz];
   let p;
@@ -1119,7 +1250,69 @@ function updateBoats(dt,t){
 function updateLife(dt,t){
  if(frame%2===0)updatePeds(dt*2,t);
  updateVehs(dt,t);
- updateBoats(dt,t);}
+ updateBoats(dt,t);
+ recycleLife(dt);}
+/* pool pejalan+kendaraan diskalakan per zona penduduk, didaur ulang dekat pemain */
+let recycleTimer=0,recycleIdx=0;
+function segNearPlayer(){
+ for(let q=0;q<10;q++){const sg=mainSegs[Math.floor(Math.random()*mainSegs.length)];
+  const mx=(sg.a[0]+sg.b[0])/2,mz=(sg.a[1]+sg.b[1])/2,d=Math.hypot(mx-px,mz-pz);
+  if(d>200&&d<820)return sg;}
+ return null;}
+function recycleLife(dt){
+ recycleTimer-=dt;if(recycleTimer>0)return;recycleTimer=.45;
+ const dens=zoneDensity(px,pz);
+ const activePeds=Math.round(PED_N*(.16+.84*dens));
+ const activeVehs=Math.round(VEH_N*(.14+.86*dens));
+ for(let k=0;k<28;k++){const i=(recycleIdx+k)%PED_N,p=peds[i];
+  if(i>=activePeds){p.hidden=true;continue;}
+  p.hidden=false;
+  const far=p.x==null||Math.hypot(p.x-px,p.z-pz)>980;
+  if(far){const sg=segNearPlayer();
+   if(sg){p.stand=false;p.sg=sg;p.t=Math.random();
+    p.side=Math.random()<.5?-1:1;p.dir=Math.random()<.5?-1:1;}}}
+ for(let k=0;k<18;k++){const i=(recycleIdx+k)%VEH_N,v=vehs[i];
+  if(i>=activeVehs){v.hidden=true;continue;}
+  v.hidden=false;
+  const far=v.x==null||Math.hypot(v.x-px,v.z-pz)>1050;
+  if(far&&VEH_PATHS.length)for(let q=0;q<10;q++){
+   const path=VEH_PATHS[Math.floor(Math.random()*VEH_PATHS.length)][1];
+   let done=false;
+   for(let si=0;si<path.length-1&&!done;si++){
+    const d=Math.hypot(path[si][0]-px,path[si][1]-pz);
+    if(d>260&&d<860){v.path=path;v.seg=si;v.t=Math.random();
+     v.dir=Math.random()<.5?-1:1;if(v.seg+v.dir<0||v.seg+v.dir>=path.length)v.dir*=-1;
+     done=true;}}
+   if(done)break;}}
+ recycleIdx+=28;}
+/* tabrakan kendaraan lain + pejalan kaki */
+let shake=0,honkTimer=0;
+function dynamicCollisions(dt){
+ honkTimer-=dt;
+ const hitVeh=(x,z,rr,obj)=>{
+  const dx=px-x,dz=pz-z,d=Math.hypot(dx,dz);
+  if(d<rr+.85&&d>1e-4){px=x+dx/d*(rr+.85);pz=z+dz/d*(rr+.85);
+   if(Math.abs(speed)>3){shake=Math.min(1,Math.abs(speed)/17);dukSound();
+    if(navigator.vibrate)navigator.vibrate(60);speed*=.3;}
+   else speed*=.6;
+   if(obj){obj.slow=1;obj.laneOff=(dx>=0?1:-1)*1.9;}
+   if(honkTimer<=0){honkTimer=1.6;beep(740,.22,"square",.05);}}
+  else if(d<10&&Math.abs(speed)>8&&obj){
+   obj.slow=Math.max(obj.slow||0,.55);
+   obj.laneOff=((px-x)>=0?-1:1)*1.5;
+   if(honkTimer<=0){honkTimer=2.4;beep(740,.18,"square",.04);}}};
+ for(const v of vehs){if(v.hidden||v.x==null)continue;
+  hitVeh(v.x,v.z,v.kind==="motor"||v.kind==="sepeda"?1.15
+   :v.kind==="truck"?3.1:v.kind==="andong"?2.4:v.kind==="becak"?1.7:2.5,v);}
+ for(const tr of traffic){if(tr.x==null)continue;
+  hitVeh(tr.x,tr.z,tr.kind==="matic"?1.15:tr.kind==="car"?2.5:2.1,tr);}
+ const dodgePed=(p,x,z)=>{
+  const dx=x-px,dz=z-pz,d=Math.hypot(dx,dz);
+  if(d<7.5&&Math.abs(speed)>5&&!(p.dodge>0)){
+   p.dodge=.55;p.dodgeX=d>0?dx/d:1;p.dodgeZ=d>0?dz/d:0;}
+  if(d<1.25&&Math.abs(speed)>2){speed*=.35;shake=Math.max(shake,.4);}};
+ for(const p of peds){if(p.hidden||p.x==null)continue;dodgePed(p,p.x,p.z);}
+ for(const w of warga){if(w.x==null)continue;dodgePed(w,w.x,w.z);}}
 /* model obj dari folder assets/models/ (vertex color), dimuat async + instanced.
    kalau gagal dimuat (mis. file lokal diblokir), game tetap jalan pakai model prosedural */
 function parseOBJ(text){
@@ -1156,6 +1349,22 @@ function loadModel(file,spots,scale){
  loadModel("musholla.obj",[[96,268,.4],[-148,150,1.2],[512,210,-.7]],1);
 }
 /* ================= akhir lapisan kehidupan ================= */
+/* penghalang toko, rumah pengisi, musholla, gerobak, landmark */
+bridgePts=bridgeDeck.map(d=>[d.x,d.z]);
+for(const it of shopBody)addOBB(it.x,it.z,it.sx/2,it.sz/2,it.ry);
+for(const it of fillHouse)addOBB(it.x,it.z,it.sx/2,it.sz/2,it.ry);
+for(const it of mushBody)addOBB(it.x,it.z,it.sx/2,it.sz/2,it.ry);
+for(const it of rondaBody)addOBB(it.x,it.z,it.sx/2,it.sz/2,it.ry);
+for(const it of gerobakBody)addOBB(it.x,it.z,it.sx/2,it.sz/2,it.ry);
+for(const it of parkBody)addCirc(it.x,it.z,.75);
+for(const it of gapuraPilar)addCirc(it.x,it.z,.8);
+addOBB(-40,0,17,14,0);addOBB(-18,0,15,8,0);      /* masjid agung + serambi */
+addOBB(46,58,5,5,0);                              /* menara */
+addOBB(210,-150,35,13,0);                         /* kantor bupati */
+addOBB(430,330,28,1.6,-.6);                       /* simpang enam */
+addCirc(140,10,.4);                               /* tiang bendera alun-alun */
+for(let i=0;i<14;i++){const a=i/14*Math.PI*2;
+ addCirc(210+Math.cos(a)*82,10+Math.sin(a)*72,.5);}
 /* label tempat */
 const labelPool=[];
 for(let i=0;i<16;i++){
@@ -1174,18 +1383,44 @@ function setLabel(L,name){if(L.name===name)return;L.name=name;
 const keys={};
 addEventListener("keydown",e=>keys[e.key.toLowerCase()]=true);
 addEventListener("keyup",e=>keys[e.key.toLowerCase()]=false);
-const touch={gas:0,rem:0,kiri:0,kanan:0};
-for(const id of Object.keys(touch)){const el=$(id);
+const touch={gas:0,rem:0,joyX:0,joyGas:0,joyRem:0};
+for(const id of["gas","rem"]){const el=$(id);
  const on=e=>{e.preventDefault();touch[id]=1;},off=e=>{e.preventDefault();touch[id]=0;};
  el.addEventListener("pointerdown",on);el.addEventListener("pointerup",off);
  el.addEventListener("pointerleave",off);el.addEventListener("pointercancel",off);}
-$("btnstart").onclick=()=>{started=true;$("start").style.display="none";};
+/* joystick virtual analog: kiri-kanan belok, atas gas, bawah rem */
+{const joy=$("joy"),knob=$("joyknob");let joyId=null;
+ const setJoy=e=>{const r=joy.getBoundingClientRect();
+  let dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2);
+  const max=r.width/2-8,d=Math.hypot(dx,dy);
+  if(d>max){dx*=max/d;dy*=max/d;}
+  knob.style.transform="translate("+dx+"px,"+dy+"px)";
+  const nx=dx/max,ny=dy/max,dz=v=>Math.abs(v)<.13?0:v;
+  touch.joyX=dz(nx);touch.joyGas=Math.max(0,-dz(ny));touch.joyRem=Math.max(0,dz(ny));};
+ const endJoy=e=>{if(e.pointerId!==joyId)return;joyId=null;
+  knob.style.transform="";touch.joyX=0;touch.joyGas=0;touch.joyRem=0;};
+ joy.addEventListener("pointerdown",e=>{e.preventDefault();joyId=e.pointerId;
+  try{joy.setPointerCapture(joyId);}catch(err){}setJoy(e);});
+ joy.addEventListener("pointermove",e=>{if(e.pointerId===joyId){e.preventDefault();setJoy(e);}});
+ joy.addEventListener("pointerup",endJoy);
+ joy.addEventListener("pointercancel",endJoy);}
+let audioCtx=null;
+function beep(freq,dur,type,gain){try{
+ if(!audioCtx)audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+ if(audioCtx.state==="suspended")audioCtx.resume();
+ const o=audioCtx.createOscillator(),g=audioCtx.createGain();
+ o.frequency.value=freq;o.type=type||"square";
+ g.gain.setValueAtTime(gain||.07,audioCtx.currentTime);
+ g.gain.exponentialRampToValueAtTime(.001,audioCtx.currentTime+dur);
+ o.connect(g).connect(audioCtx.destination);o.start();o.stop(audioCtx.currentTime+dur+.02);
+}catch(e){}}
+let dukTimer=0;
+function dukSound(){const now=performance.now();
+ if(now-dukTimer<280)return;dukTimer=now;beep(82,.2,"sine",.22);beep(150,.1,"triangle",.12);}
+$("btnstart").onclick=()=>{started=true;$("start").style.display="none";beep(520,.08,"sine",.03);};
 $("btncam").onclick=()=>camMode=(camMode+1)%3;
 $("btnreset").onclick=()=>{px=120;pz=120;heading=-2.2;speed=0;};
-$("btnhorn").onclick=()=>{try{const ac=new (window.AudioContext||window.webkitAudioContext)();
- const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=620;o.type="square";
- g.gain.setValueAtTime(.08,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.35);
- o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+.36);}catch(e){}};
+$("btnhorn").onclick=()=>beep(620,.35,"square",.08);
 addEventListener("resize",()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
  renderer.setSize(innerWidth,innerHeight);});
 
@@ -1214,20 +1449,32 @@ function updateChunks(){
 function animate(){
  requestAnimationFrame(animate);
  const dt=Math.min(clock.getDelta(),.05),t=clock.elapsedTime;frame++;
- const gas=(keys["w"]||keys["arrowup"]||touch.gas)?1:0;
- const rem=(keys["s"]||keys["arrowdown"]||touch.rem)?1:0;
- const kiri=(keys["a"]||keys["arrowleft"]||touch.kiri)?1:0;
- const kanan=(keys["d"]||keys["arrowright"]||touch.kanan)?1:0;
+ const gas=Math.max((keys["w"]||keys["arrowup"]||touch.gas)?1:0,touch.joyGas);
+ const rem=Math.max((keys["s"]||keys["arrowdown"]||touch.rem)?1:0,touch.joyRem);
+ const kiri=(keys["a"]||keys["arrowleft"])?1:0;
+ const kanan=(keys["d"]||keys["arrowright"])?1:0;
  if(started){
-  if(gas)speed+=16*dt; if(rem)speed-=(speed>1?26:9)*dt;
+  if(gas>0)speed+=16*gas*dt; if(rem>0)speed-=(speed>1?26:9)*rem*dt;
   speed-=speed*.55*dt; speed=Math.max(-7,Math.min(38,speed));
-  if(!gas&&!rem&&Math.abs(speed)<.25)speed=0;
-  const steer=(kiri-kanan)*.85;
+  if(gas===0&&rem===0&&Math.abs(speed)<.25)speed=0;
+  const steerIn=Math.max(-1,Math.min(1,(kiri-kanan)-touch.joyX));
+  const steer=steerIn*.85;
   steerVis+=(steer-steerVis)*Math.min(1,dt*8);
   heading+=steerVis*dt*Math.min(1,Math.abs(speed)/9)*1.5*Math.sign(speed||1);
-  px+=Math.sin(heading)*speed*dt; pz+=Math.cos(heading)*speed*dt;
+  /* substep biar kecepatan tinggi tidak tembus tembok */
+  const dist=speed*dt,steps=Math.max(1,Math.ceil(Math.abs(dist)/.65));
+  let hit=0;
+  for(let q=0;q<steps;q++){
+   px+=Math.sin(heading)*dist/steps;pz+=Math.cos(heading)*dist/steps;
+   hit=Math.max(hit,resolveCollisions());}
+  if(hit>.1&&Math.abs(speed)>2.5){
+   shake=Math.min(1,Math.abs(speed)/17);dukSound();
+   if(navigator.vibrate)navigator.vibrate(70);
+   speed=speed>0?Math.max(-2.5,speed*-.16):Math.min(2.5,speed*-.16); /* mantul pelan */
+  }else if(hit>.03)speed*=.8;
   const dc=Math.hypot(px,pz);if(dc>24000){px*=24000/dc;pz*=24000/dc;}
  }
+ shake=Math.max(0,shake-dt*2.4);
  player.position.set(px,.14,pz);player.rotation.y=heading;
  const u=player.userData;
  u.steer.rotation.y=steerVis*.55;
@@ -1238,18 +1485,23 @@ function animate(){
  const back=camMode===0?11:camMode===1?19:6,up=camMode===0?5.2:camMode===1?11:2.6;
  const tx=px-Math.sin(heading)*back,tz=pz-Math.cos(heading)*back;
  camera.position.lerp(new THREE.Vector3(tx,up,tz),Math.min(1,dt*4.5));
+ if(shake>0){camera.position.x+=(Math.random()-.5)*shake*.7;
+  camera.position.y+=(Math.random()-.5)*shake*.45;
+  camera.position.z+=(Math.random()-.5)*shake*.7;}
  camera.lookAt(px+Math.sin(heading)*14,1.8,pz+Math.cos(heading)*14);
  /* lalu lintas */
  for(const tr of traffic){
   const a=tr.path[tr.seg],b=tr.path[tr.seg+tr.dir]||a;
   const len=Math.hypot(b[0]-a[0],b[1]-a[1])||1;
-  tr.t+=tr.spd*dt/len;
+  if(tr.slow>0)tr.slow-=dt;
+  tr.t+=tr.spd*(tr.slow>0?.2:1)*dt/len;
   if(tr.t>=1){tr.t=0;tr.seg+=tr.dir;
    if(tr.seg<0||tr.seg>=tr.path.length-1){tr.dir*=-1;tr.seg=Math.max(0,Math.min(tr.path.length-2,tr.seg));}}
   const aa=tr.path[tr.seg],bb=tr.path[tr.seg+tr.dir]||aa;
   const x=aa[0]+(bb[0]-aa[0])*tr.t,z=aa[1]+(bb[1]-aa[1])*tr.t;
   const lane=tr.dir>0?2.6:-2.6,ang=Math.atan2(bb[0]-aa[0],bb[1]-aa[1]);
-  tr.v.position.set(x+Math.cos(ang)*lane,.14,z-Math.sin(ang)*lane);
+  tr.x=x+Math.cos(ang)*lane;tr.z=z-Math.sin(ang)*lane;
+  tr.v.position.set(tr.x,.14,tr.z);
   tr.v.rotation.y=ang;
   const spin=tr.spd*dt/.35;
   if(tr.kind==="matic"){tr.v.userData.wf.userData.spin.rotation.x+=spin;tr.v.userData.wr.userData.spin.rotation.x+=spin;}
@@ -1259,11 +1511,15 @@ function animate(){
  /* warga */
  for(const w of warga){
   w.a+=w.spd*dt*8/w.r;
-  const x=w.cx+Math.cos(w.a)*w.r,z=w.cz+Math.sin(w.a)*w.r*.82;
-  w.p.position.set(x,Math.abs(Math.sin(t*6+w.phase))*.07,z);
+  let x=w.cx+Math.cos(w.a)*w.r,z=w.cz+Math.sin(w.a)*w.r*.82;
+  w.x=x;w.z=z;let jumpY=0;
+  if(w.dodge>0){w.dodge-=dt;const s2=Math.sin(Math.min(1,w.dodge/.55)*Math.PI);
+   x+=w.dodgeX*s2*2.4;z+=w.dodgeZ*s2*2.4;jumpY=s2*.6;}
+  w.p.position.set(x,Math.abs(Math.sin(t*6+w.phase))*.07+jumpY,z);
   w.p.rotation.y=Math.atan2(-Math.sin(w.a)*Math.sign(w.spd),Math.cos(w.a)*.82*Math.sign(w.spd));
   w.p.userData.limbs.forEach((l,i)=>l.rotation.x=Math.sin(t*6+w.phase+(i%2)*Math.PI)*.55);}
  updateLife(dt,t);
+ if(started)dynamicCollisions(dt);
  /* bendera */
  {const pos=flagGeo.attributes.position;
   for(let i=0;i<pos.count;i++){const bx=flagBase[i*3];
@@ -1285,7 +1541,7 @@ function animate(){
   const dm=Math.hypot(px+40,pz);
   $("zone").textContent=dm<260?"masjid agung & alun-alun demak":(best?best[0]:"kabupaten demak");
   $("dist").textContent="dari masjid agung: "+(dm<1000?Math.round(dm)+" m":(dm/1000).toFixed(1)+" km")
-   +(best&&dm>=260?" • dekat "+best[0]:"");
+   +(best&&dm>=260?" • dekat "+best[0]:"")+" • "+zoneLabel(px,pz);
  }
  if(frame%6===0){minimap();
   $("kmh").textContent=Math.round(Math.abs(speed)*3.6);
